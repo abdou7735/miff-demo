@@ -4,10 +4,23 @@ export class ApiError extends Error {
 }
 
 export const DEMO = !!window.MIFF_DEMO;
+// Applis Apple/Android : l'appli est dans le téléphone, le serveur Miff est ailleurs (NAS, PC, cloud).
+export const NATIVE = !DEMO && !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+export const server = {
+  get url() { return NATIVE ? (localStorage.getItem("miff-server") || "") : ""; },
+  set url(v) { localStorage.setItem("miff-server", v.replace(/\/+$/, "")); },
+  get token() { return localStorage.getItem("miff-token") || ""; },
+  set token(v) { if (v) localStorage.setItem("miff-token", v); else localStorage.removeItem("miff-token"); },
+};
+// Adresse d'une image ou d'un fichier du serveur, utilisable dans <img src> (avec la session pour les applis).
+export function media(url) {
+  if (!url || !NATIVE || !url.startsWith("/api/")) return url;
+  return `${server.url}${url}${url.includes("?") ? "&" : "?"}auth=${encodeURIComponent(server.token)}`;
+}
 let demoBackend = null;
 
 async function callDemo(method, url, body) {
-  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1795728291");
+  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796082308");
   try { return await demoBackend.handle(method, url, body); }
   catch (e) {
     if (e.status === 401 && !url.startsWith("/api/login") && !url.startsWith("/api/me")) location.hash = "#/connexion";
@@ -16,8 +29,14 @@ async function callDemo(method, url, body) {
 }
 
 async function call(method, url, body, isForm = false) {
+  if (NATIVE && url === "/api/logout") { const r = call0(method, url, body, isForm).catch(() => ({})); server.token = ""; return r; }
+  return call0(method, url, body, isForm);
+}
+
+async function call0(method, url, body, isForm = false) {
   if (DEMO) return callDemo(method, url, body);
-  const opt = { method, headers: { "X-Miff": "1" }, credentials: "same-origin" };
+  const opt = { method, headers: { "X-Miff": "1" }, credentials: NATIVE ? "omit" : "same-origin" };
+  if (NATIVE) { opt.headers["X-Miff-App"] = "1"; if (server.token) opt.headers.Authorization = `Bearer ${server.token}`; url = server.url + url; }
   if (body !== undefined) {
     if (isForm) opt.body = body;
     else { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
@@ -25,7 +44,7 @@ async function call(method, url, body, isForm = false) {
   let r;
   try { r = await fetch(url, opt); }
   catch { throw new ApiError(0, "Impossible de joindre le serveur Miff. Êtes-vous connecté au réseau ?"); }
-  if (r.status === 401 && !url.startsWith("/api/login") && !url.startsWith("/api/me")) {
+  if (r.status === 401 && !url.includes("/api/login") && !url.includes("/api/me")) {
     location.hash = "#/connexion";
   }
   const ct = r.headers.get("content-type") || "";
@@ -38,7 +57,11 @@ async function call(method, url, body, isForm = false) {
     }
     throw new ApiError(r.status, msg);
   }
-  if (ct.includes("json")) return r.json();
+  if (ct.includes("json")) {
+    const j = await r.json();
+    if (NATIVE && j && j.token) server.token = j.token;
+    return j;
+  }
   return r.blob();
 }
 

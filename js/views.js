@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1795728291";
-import { openScanner } from "./scanner.js?v=1795728291";
-import { drawTree, familyView } from "./tree.js?v=1795728291";
-import { api as _a, DEMO } from "./api.js?v=1795728291";
-import { apiImg, apiLink, ask, errBox, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1795728291";
+import { api } from "./api.js?v=1796082308";
+import { openScanner } from "./scanner.js?v=1796082308";
+import { drawTree, familyView } from "./tree.js?v=1796082308";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796082308";
+import { apiImg, apiLink, ask, errBox, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796082308";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -17,7 +17,7 @@ function av(m, cls = "") {
   const dead = m && (m.deceased || m.death_date);
   const photo = m && (m.photo || M(m.id)?.photo);
   return h("span", { class: `av ${m && state.me && m.id === state.me.member.id ? "self" : dead ? "dead" : ""} ${photo ? "pic" : ""} ${cls}`,
-    style: photo ? `background-image:url("${photo}")` : null }, photo ? "" : initials(m));
+    style: photo ? `background-image:url("${media(photo)}")` : null }, photo ? "" : initials(m));
 }
 
 // ================================================================ WhatsApp
@@ -144,8 +144,10 @@ export function viewLogin() {
     h("label", { class: "lbl", for: "u" }, "Identifiant"), u,
     h("label", { class: "lbl", for: "p" }, "Mot de passe"), p,
     err, h("button", { class: "btn", type: "submit" }, "Se connecter"),
+    NATIVE ? h("p", { class: "small muted", style: "margin-top:14px" }, "Serveur : ", server.url, " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); localStorage.removeItem("miff-server"); location.reload(); } }, "changer")) : null,
     DEMO ? h("div", { class: "hint" }, "Démonstration : identifiant ", h("b", {}, "ambdoulhafour"), " (ou youssra, ibrahim, ines), mot de passe ", h("b", {}, "demo1234"), ".")
-      : h("p", { class: "small", style: "margin-top:18px" }, "Pas encore de compte ? Demandez votre lien d'invitation à l'administrateur de la famille."));
+      : null,
+    h("a", { class: "btn ghost", href: "#/rejoindre", style: "margin-top:14px" }, "J'ai un code famille"));
 }
 
 export function viewSetup() {
@@ -514,11 +516,13 @@ function editPerson(p, preset = {}) {
 async function inviteSheet(p) {
   try {
     const { token } = await api.post("/api/invites", { member_id: p.id });
-    const url = `${location.origin}/#/invitation/${token}`;
+    const url = appLink(`#/invitation/${token}`);
     const text = `${p.first_name}, voici ton lien pour rejoindre Miff, l'appli de la famille : ${url}`;
     sheet(h("h2", {}, `Inviter ${p.first_name}`),
       h("p", {}, "Envoyez ce lien à la personne (WhatsApp, SMS…). Il est valable 14 jours et ne sert qu'une fois."),
       h("div", { class: "linkbox" }, url),
+      await qrBox(url, `QR code d'invitation pour ${p.first_name}`),
+      h("p", { class: "small muted", style: "text-align:center;margin:0" }, "Ou faites scanner ce QR code avec l'appareil photo du téléphone."),
       navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "Miff", text }).catch(() => {}) }, "Partager le lien") : null,
       h("button", { class: "btn sec", onclick: () => navigator.clipboard?.writeText(url).then(() => toast("Lien copié")) }, "Copier le lien"),
       h("a", { class: "btn ghost", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"));
@@ -826,6 +830,8 @@ export async function viewSettings() {
     ...demoBlock,
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
     h("a", { class: "btn sec", href: `#/personne/${me.member.id}` }, "Voir ma fiche"),
+    me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
     h("a", { class: "card autolink", href: "#/automatisations" }, h("h3", { style: "margin:0" }, "⚡ Automatisations"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Relier ma boîte mail : la quittance de loyer, les factures, les fiches de paie… rangées toutes seules chaque mois.")),
     await whatsappCard(),
@@ -843,13 +849,22 @@ export async function viewSettings() {
   if (me.is_admin) {
     const accs = await api.get("/api/accounts");
     const without = state.members.filter((m) => !m.has_account && !m.deceased && !m.death_date);
-    out.push(h("h2", {}, "Comptes de la famille"),
-      h("div", { class: "card" }, accs.map((a) => h("div", { class: "set" }, h("span", {}, `${a.first_name} ${a.last_name}`.trim(), h("br"), h("small", { class: "muted" }, a.username)),
+    out.push(h("h2", {}, "Faire entrer la famille"),
+      h("p", { class: "small muted", style: "margin:0" }, "Deux façons : une invitation personnelle (fiche de la personne › « Inviter »), ou le code famille ci-dessous."),
+      await joinCodeCard(),
+      h("h2", {}, "Comptes de la famille"),
+      h("p", { class: "small muted", style: "margin:0" }, "Les chefs de famille invitent, acceptent les nouveaux et gèrent les comptes. Nommez-en un par branche (une tante, un oncle, la belle-famille…)."),
+      h("div", { class: "card" }, accs.map((a) => h("div", { class: "set acct" }, h("span", {}, `${a.first_name} ${a.last_name}`.trim(), " ", h("small", { class: "muted" }, `· ${a.username}`)),
+        h("span", { class: "row acctctl" },
+        h("label", { class: "chefl small" }, "Chef", h("span", { class: "switch" }, h("input", { type: "checkbox", checked: !!a.is_admin, "aria-label": `${a.first_name} chef de famille`, onchange: async (e) => {
+          try { await api.put(`/api/accounts/${a.id}/admin`, { is_admin: e.target.checked }); toast(e.target.checked ? `${a.first_name} est chef de famille` : "C'est noté"); if (a.member_id === me.member.id && !e.target.checked) location.reload(); }
+          catch (x) { e.target.checked = !e.target.checked; toast(x.message); }
+        } }), h("span", {}))),
         a.member_id === me.member.id ? h("span", { class: "small muted" }, "vous") : h("button", { class: "chip", onclick: async () => {
           if (!await ask(`Donner un mot de passe provisoire à ${a.first_name} ?`)) return;
           const r = await api.post(`/api/accounts/${a.id}/reset`);
           sheet(h("h2", {}, "Mot de passe provisoire"), h("p", {}, `Donnez ce mot de passe à ${a.first_name}. Il pourra le changer dans ses réglages.`), h("div", { class: "linkbox" }, r.temporary_password));
-        } }, "Mot de passe oublié")))),
+        } }, "Mot de passe oublié"))))),
       without.length ? h("div", { class: "hint" }, "Pas encore de compte : ", without.map((m) => m.first_name).join(", "), ". Ouvrez leur fiche dans l'arbre et touchez « Inviter ».") : null);
   }
   out.push(h("h2", {}, "Sécurité"), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
@@ -983,7 +998,9 @@ export async function viewNotifications() {
   localStorage.setItem("miff-bday-seen", localISO(new Date()));
   const bdays = upcomingBirthdays(30);
   const exp = await api.get("/api/expiring").catch(() => []);
+  const joins = await joinRequestCards();
   return [
+    joins,
     exp.length ? [h("h2", { style: "margin-top:4px" }, "📄 Documents à renouveler"), h("div", { class: "card" }, exp.map((d) => {
       const e = expiryInfo(d) || { txt: "" };
       return h("a", { class: "notif new", href: `#/document/${d.id}` }, h("span", { class: "nic" }, e.cls === "exp-red" ? "⛔" : "⚠️"),
@@ -996,7 +1013,7 @@ export async function viewNotifications() {
         inDays === 0 ? wishButton(m, "Souhaiter") : null)))] : null,
     h("h2", {}, "Notifications"),
     data.notifications.length ? h("div", { class: "card" }, data.notifications.map((n) => h("a", { class: `notif ${n.read ? "" : "new"}`, href: n.link || "#/arbre" },
-      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
+      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
       : h("div", { class: "empty" }, "Rien de nouveau pour le moment."),
     data.my_requests.length ? [h("h2", {}, "Mes demandes"), h("div", { class: "card" }, data.my_requests.map((r) => h("a", { class: "notif", href: `#/document/${r.doc_id}` },
       h("span", { class: "nic" }, r.status === "accepted" ? "✅" : r.status === "refused" ? "⛔" : "⏳"),
@@ -1327,4 +1344,208 @@ export async function viewAutos() {
       h("button", { class: "chip", onclick: () => ruleSheet(null, null) }, "+ Autre")),
     h("p", { class: "small muted" }, "Les automatisations servent aussi pour les documents envoyés par WhatsApp."),
   ];
+}
+
+// ================================================================ Stockage (administrateur)
+
+const S3_PRESETS = [
+  ["Backblaze B2", "s3.eu-central-003.backblazeb2.com", "eu-central-003"],
+  ["Wasabi", "s3.eu-central-1.wasabisys.com", "eu-central-1"],
+  ["Scaleway", "s3.fr-par.scw.cloud", "fr-par"],
+  ["OVHcloud", "s3.gra.io.cloud.ovh.net", "gra"],
+  ["Synology C2", "eu-002.s3.synologyc2.net", "eu-002"],
+  ["Amazon S3", "s3.eu-west-3.amazonaws.com", "eu-west-3"],
+  ["Autre", "", ""],
+];
+
+export async function viewStorage() {
+  if (!state.me.is_admin) return h("p", {}, "Réservé au chef de famille.");
+  const info = await api.get("/api/storage");
+  const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+  let kind = info.kind;
+  const c = info.cfg || {};
+  const f = (key, label, attrs = {}) => { const i = h("input", { class: "field", value: (info.kind === kindOf(key) ? c[key] : "") || "", autocomplete: "off", ...attrs }); i.dataset.k = key; return [h("label", { class: "lbl" }, label), i]; };
+  function kindOf(k) { return ["endpoint", "bucket", "access_key", "secret_key", "region", "prefix"].includes(k) ? "s3" : ["url", "username", "password"].includes(k) ? "webdav" : "local"; }
+  const forms = {
+    local: h("div", {}, h("p", { class: "small muted" }, "Les documents restent sur la machine où tourne Miff : le NAS, le PC ou le serveur. C'est le choix le plus simple."),
+      ...f("path", "Dossier (laisser vide pour le dossier « donnees » de Miff)", { placeholder: "ex. /volume1/famille/miff" })),
+    s3: h("div", {}, h("p", { class: "small muted" }, "Un espace cloud « compatible S3 » : Backblaze, Wasabi, Scaleway, OVH, Synology C2… Créez un « bucket » et une clé d'accès sur le site du service, puis collez-les ici."),
+      h("div", { class: "wrapchips" }, S3_PRESETS.map(([n, ep, rg]) => h("button", { class: "chip", type: "button", onclick: () => { forms.s3.querySelector("[data-k=endpoint]").value = ep; forms.s3.querySelector("[data-k=region]").value = rg; } }, n))),
+      ...f("endpoint", "Adresse du service", { placeholder: "ex. s3.fr-par.scw.cloud" }), ...f("region", "Région", { placeholder: "ex. fr-par" }),
+      ...f("bucket", "Nom de l'espace (bucket)", { placeholder: "ex. famille-said" }), ...f("access_key", "Clé d'accès"), ...f("secret_key", "Clé secrète", { type: "password" })),
+    webdav: h("div", {}, h("p", { class: "small muted" }, "Un dossier WebDAV : NAS Synology ou QNAP, Nextcloud, kDrive, Koofr… L'adresse est donnée dans les réglages du service."),
+      ...f("url", "Adresse WebDAV", { placeholder: "ex. https://mon-nas.synology.me:5006/famille" }), ...f("username", "Identifiant"), ...f("password", "Mot de passe", { type: "password" })),
+  };
+  const choices = [["local", "🖥️ NAS ou PC", "Sur la machine de Miff"], ["s3", "☁️ Cloud S3", "Backblaze, Wasabi, Scaleway…"], ["webdav", "🗄️ WebDAV", "Synology, Nextcloud, kDrive…"]];
+  const box = h("div");
+  const tabs = h("div", { class: "storetabs" });
+  const err = h("div");
+  const show = () => {
+    tabs.replaceChildren(...choices.map(([k, t, sub]) => h("button", { class: `storetab ${k === kind ? "on" : ""}`, type: "button", onclick: () => { kind = k; err.replaceChildren(); show(); } }, h("b", {}, t), h("small", {}, sub))));
+    box.replaceChildren(forms[kind]);
+  };
+  show();
+  const cfg = () => Object.fromEntries([...forms[kind].querySelectorAll("input[data-k]")].map((i) => [i.dataset.k, i.value.trim()]));
+  const copy = h("input", { type: "checkbox", checked: true });
+  const move = info.move || {};
+  const status = move.running ? h("div", { class: "card" }, h("b", {}, "Copie en cours… "), `${move.done} / ${move.total} fichiers`, h("p", { class: "small muted" }, "Vous pouvez continuer à utiliser Miff."))
+    : move.error ? h("div", { class: "err" }, "La dernière copie a échoué : ", move.error) : null;
+  if (move.running) setTimeout(() => location.hash === "#/stockage" && rerender(), 2000);
+  const label = { local: "Sur la machine de Miff (NAS ou PC)", s3: "Cloud S3", webdav: "WebDAV" }[info.kind];
+  return [
+    h("p", { class: "muted", style: "margin-top:0" }, "Choisissez où Miff range les documents, les photos et les sauvegardes. Vous pouvez changer quand vous voulez : Miff copie tout dans le nouvel espace."),
+    h("div", { class: "card" }, h("div", { class: "set" }, h("span", {}, "Espace actuel"), h("b", {}, label)),
+      h("div", { class: "set" }, h("span", {}, "Documents"), h("span", {}, `${info.documents} · ${info.size_mb} Mo`)),
+      h("div", { class: "set" }, h("span", {}, "Dernière sauvegarde de la base"), h("span", {}, info.last_backup ? `${frDate(info.last_backup.slice(0, 10))} à ${info.last_backup.slice(11, 16)}` : "jamais")),
+      h("button", { class: "btn sec", onclick: async (e) => { e.target.disabled = true; try { await api.post("/api/storage/backup", {}); toast("Sauvegarde faite"); rerender(); } catch (x) { toast(x.message); e.target.disabled = false; } } }, "Sauvegarder maintenant")),
+    status,
+    h("h2", {}, "Changer d'espace"),
+    tabs, box,
+    h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Copier les documents existants"), h("small", { class: "muted" }, "Recommandé. Les fichiers restent aussi dans l'ancien espace.")), copy),
+    err,
+    h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+      h("button", { class: "btn sec", onclick: async (e) => {
+        e.target.disabled = true; err.replaceChildren();
+        try { const r = await api.post("/api/storage/test", { kind, cfg: cfg() }); toast(r.free_gb !== undefined ? `Ça marche (${r.free_gb} Go libres)` : "Ça marche"); }
+        catch (x) { err.replaceChildren(errBox(x)); }
+        e.target.disabled = false;
+      } }, "Tester"),
+      h("button", { class: "btn", onclick: async (e) => {
+        if (!await ask(`Utiliser cet espace pour tous les documents de la famille ?`)) return;
+        e.target.disabled = true; err.replaceChildren();
+        try { await api.put("/api/storage", { kind, cfg: cfg(), copy: copy.checked }); toast("Enregistré"); rerender(); }
+        catch (x) { err.replaceChildren(errBox(x)); e.target.disabled = false; }
+      } }, "Utiliser cet espace")),
+  ];
+}
+
+// ================================================================ Rejoindre la famille, chefs de famille, QR code
+
+export const appLink = (hash) => location.href.split("#")[0] + hash;
+
+export async function qrBox(text, label = "") {
+  const qrcode = (await import("./qrcode.js?v=1796082308")).default;
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
+  box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  return box;
+}
+
+const REL_LABELS = [["child", "Je suis l'enfant de"], ["spouse", "Je suis l'époux / l'épouse de"], ["sibling", "Je suis le frère / la sœur de"], ["parent", "Je suis le parent de"]];
+
+export async function viewJoin(code0 = "") {
+  const err = h("div");
+  const codeIn = h("input", { class: "field", id: "code", value: code0, placeholder: "ex. SAID-K7P2QX", autocapitalize: "characters", autocomplete: "off" });
+  const wrap = h("div", { class: "login" });
+  const step1 = async (e) => {
+    e?.preventDefault(); err.replaceChildren();
+    let info;
+    try { info = await api.get(`/api/join/${encodeURIComponent(codeIn.value.trim().toUpperCase())}`); }
+    catch (x) { err.replaceChildren(errBox(x)); return; }
+    const code = codeIn.value.trim().toUpperCase();
+    const fn = h("input", { class: "field", required: true, autocomplete: "given-name" }), ln = h("input", { class: "field", autocomplete: "family-name" });
+    const sex = h("select", { class: "field" }, h("option", { value: "" }, "—"), h("option", { value: "M" }, "Homme"), h("option", { value: "F" }, "Femme"));
+    const bd = h("input", { class: "field", type: "date" });
+    const rel = h("select", { class: "field" }, REL_LABELS.map(([k, l]) => h("option", { value: k }, l)));
+    const who = h("select", { class: "field", required: true }, h("option", { value: "" }, "Choisir une personne"), info.members.map((m) => h("option", { value: m.id }, `${m.first_name} ${m.last_name}`.trim())));
+    const note = h("textarea", { class: "field", rows: 2, placeholder: "ex. Je suis le fils aîné d'Ibrahim, je vis à Marseille." });
+    const u = h("input", { class: "field", autocapitalize: "none", autocomplete: "username", required: true });
+    const p = h("input", { class: "field", type: "password", minlength: 8, required: true, autocomplete: "new-password" });
+    fn.oninput = () => { u.value = fn.value.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""); };
+    const err2 = h("div");
+    wrap.replaceChildren(h("form", { onsubmit: async (e) => {
+      e.preventDefault(); err2.replaceChildren();
+      try {
+        await api.post(`/api/join/${encodeURIComponent(code)}`, { first_name: fn.value, last_name: ln.value, sex: sex.value, birth_date: bd.value, relation: rel.value,
+          rel_member_id: Number(who.value), note: note.value, username: u.value, password: p.value });
+        wrap.replaceChildren(h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }), h("h1", {}, "Demande envoyée !"),
+          h("p", {}, "Un chef de famille va vérifier qui vous êtes. Dès qu'il accepte, connectez-vous avec l'identifiant ", h("b", {}, u.value), " et votre mot de passe."),
+          h("a", { class: "btn", href: "#/connexion", onclick: () => setTimeout(() => location.reload(), 0) }, "Aller à la connexion"));
+      } catch (x) { err2.replaceChildren(errBox(x)); }
+    } },
+      h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
+      h("h1", {}, info.family ? `Famille ${info.family}` : "Rejoindre la famille"),
+      h("p", {}, "Dites qui vous êtes. Un chef de famille acceptera votre demande."),
+      h("label", { class: "lbl" }, "Prénom"), fn, h("label", { class: "lbl" }, "Nom"), ln,
+      h("div", { class: "row" }, h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Sexe"), sex), h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Date de naissance"), bd)),
+      h("label", { class: "lbl" }, "Mon lien avec la famille"), rel, who,
+      h("label", { class: "lbl" }, "Un mot pour le chef de famille (facultatif)"), note,
+      h("label", { class: "lbl" }, "Identifiant"), u, h("label", { class: "lbl" }, "Mot de passe (8 caractères minimum)"), p,
+      err2, h("button", { class: "btn", type: "submit" }, "Envoyer ma demande"),
+      h("a", { class: "btn ghost", href: "#/connexion", onclick: () => setTimeout(() => location.reload(), 0) }, "Annuler")));
+  };
+  wrap.replaceChildren(h("form", { onsubmit: step1 },
+    h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
+    h("h1", {}, "Rejoindre la famille"),
+    h("p", {}, "Tapez le code famille que vous a donné un chef de famille."),
+    h("label", { class: "lbl", for: "code" }, "Code famille"), codeIn,
+    err, h("button", { class: "btn", type: "submit" }, "Continuer"),
+    h("a", { class: "btn ghost", href: "#/connexion", onclick: () => setTimeout(() => location.reload(), 0) }, "J'ai déjà un compte")));
+  if (code0) setTimeout(step1, 0);
+  return wrap;
+}
+
+async function joinCodeCard() {
+  const c = await api.get("/api/join-code");
+  const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+  const set = async (b) => { await api.put("/api/join-code", b); rerender(); };
+  if (!c.enabled) return h("div", { class: "card" }, h("h3", {}, "🔑 Code famille"), h("p", { class: "small muted" }, "Le code est désactivé : on ne peut rejoindre la famille qu'avec une invitation personnelle."),
+    h("button", { class: "btn sec", onclick: () => set({ enabled: true }) }, "Activer le code famille"));
+  const link = appLink(`#/rejoindre/${c.code}`);
+  const text = `Rejoins la famille sur Miff ! Ouvre ce lien : ${link} (code famille : ${c.code})`;
+  return h("div", { class: "card" }, h("h3", {}, "🔑 Code famille"),
+    h("p", { class: "small muted", style: "margin:0" }, "Envoyez ce code à la famille. Chacun dit qui il est, et un chef de famille accepte ou refuse."),
+    h("div", { class: "joincode" }, c.code),
+    await qrBox(link, "QR code pour rejoindre la famille"),
+    h("a", { class: "btn", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"),
+    h("button", { class: "btn sec", onclick: () => navigator.clipboard?.writeText(text).then(() => toast("Copié")) }, "Copier le message"),
+    h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:6px" },
+      h("button", { class: "chip", onclick: async () => { if (await ask("Créer un nouveau code ? L'ancien ne marchera plus.")) set({ enabled: true, regenerate: true }); } }, "Nouveau code"),
+      h("button", { class: "chip", onclick: async () => { if (await ask("Désactiver le code famille ?")) set({ enabled: false }); } }, "Désactiver")));
+}
+
+async function joinRequestCards() {
+  if (!state.me.is_admin) return null;
+  const reqs = await api.get("/api/join-requests").catch(() => []);
+  if (!reqs.length) return null;
+  const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+  return [h("h2", { style: "margin-top:4px" }, "Demandes pour rejoindre la famille"), ...reqs.map((r) => {
+    const choice = h("select", { class: "field" }, h("option", { value: "" }, `Ajouter dans l'arbre : ${r.relation_label.toLowerCase()} ${r.rel_name}`),
+      r.maybe.map((m) => h("option", { value: m.id }, `C'est ${m.name}, déjà dans l'arbre`)));
+    return h("div", { class: "card" },
+      h("div", { class: "set" }, h("b", {}, `${r.first_name} ${r.last_name}`.trim()), h("small", { class: "muted" }, frDate(r.created_at))),
+      h("p", { class: "small", style: "margin:4px 0" }, `${r.relation_label} `, h("b", {}, r.rel_name), r.birth_date ? ` · né(e) le ${frDate(r.birth_date)}` : "", ` · identifiant ${r.username}`),
+      r.note ? h("p", { class: "small muted", style: "margin:4px 0" }, `« ${r.note} »`) : null,
+      r.maybe.length ? choice : null,
+      h("div", { class: "row", style: "gap:8px;margin-top:8px" },
+        h("button", { class: "btn", style: "flex:1", onclick: async () => {
+          try { await api.post(`/api/join-requests/${r.id}/accept`, { member_id: Number(choice.value) || null }); toast(`${r.first_name} a rejoint la famille`); await loadMembers(true); rerender(); }
+          catch (x) { toast(x.message); }
+        } }, "Accepter"),
+        h("button", { class: "btn ghost", style: "flex:1", onclick: async () => { if (await ask(`Refuser la demande de ${r.first_name} ?`)) { await api.post(`/api/join-requests/${r.id}/refuse`); rerender(); } } }, "Refuser")));
+  })];
+}
+
+
+// ================================================================ Applis Apple/Android : relier l'appli au serveur de la famille
+
+export function viewConnect() {
+  const err = h("div");
+  const url = h("input", { class: "field", id: "srv", type: "url", inputmode: "url", autocapitalize: "none", placeholder: "ex. https://famille-said.fr", value: "https://" });
+  return h("form", { class: "login", onsubmit: async (e) => {
+    e.preventDefault(); err.replaceChildren();
+    let v = url.value.trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//.test(v)) v = "https://" + v;
+    try {
+      const r = await fetch(v + "/api/health", { credentials: "omit" });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error();
+      server.url = v; location.hash = "#/connexion"; location.reload();
+    } catch { err.replaceChildren(errBox(new Error("Pas de Miff à cette adresse. Vérifiez-la auprès du chef de famille."))); }
+  } },
+    h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
+    h("h1", {}, "Bienvenue sur Miff"),
+    h("p", {}, "Tapez l'adresse du Miff de votre famille. Le chef de famille vous l'a envoyée avec votre invitation."),
+    h("label", { class: "lbl", for: "srv" }, "Adresse"), url,
+    err, h("button", { class: "btn", type: "submit" }, "Continuer"));
 }

@@ -1,7 +1,8 @@
 // Dessin de l'arbre familial en SVG.
 // Deux vues : « toute la famille » (centrée sur moi, les foyers de ma génération repliés)
 // et « le foyer d'une personne » (elle, son conjoint et leurs descendants).
-import { s, initials, years } from "./ui.js?v=1795728291";
+import { s, initials, years } from "./ui.js?v=1796082308";
+import { media } from "./api.js?v=1796082308";
 
 const NODE_W = 104, ROW_H = 140, R = 30, TOP = 64, GAP = 24, GRID_ROW = 132, PAD = 10;
 
@@ -334,7 +335,7 @@ export function drawTree(allMembers, meId, onPick, opts = {}) {
     const g = s("g", { class: "node", "data-id": m.id, tabindex: "0", role: "button", "aria-label": `${m.first_name}${m.relation ? ", " + m.relation : ""}, ouvrir la fiche`,
       onclick: () => onPick(m.id), onkeydown: (e) => { if (e.key === "Enter") onPick(m.id); } },
       s("circle", { cx: p.x, cy: p.y, r: R, fill, stroke: isMe ? ink : dead ? "#9aa5ae" : "#fff", "stroke-width": isMe ? "4" : "2", "stroke-dasharray": dead && !isMe ? "3 3" : null }),
-      m.photo ? pic(m.photo, p.x, p.y, R - (isMe ? 2 : 1)) : s("text", { x: p.x, y: p.y + 5, "text-anchor": "middle", "font-size": "15", "font-weight": "700", fill: ink }, initials(m)),
+      m.photo ? pic(media(m.photo), p.x, p.y, R - (isMe ? 2 : 1)) : s("text", { x: p.x, y: p.y + 5, "text-anchor": "middle", "font-size": "15", "font-weight": "700", fill: ink }, initials(m)),
       isMe && m.photo ? s("circle", { cx: p.x, cy: p.y, r: R, fill: "none", stroke: ink, "stroke-width": "4" }) : null,
       s("text", { x: p.x, y: p.y + R + 20, "text-anchor": "middle", "font-size": m.first_name.length > 10 ? "13" : "15", "font-weight": "600", fill: "#14201a" }, trunc(m.first_name, 14)),
       sub ? s("text", { x: p.x, y: p.y + R + 37, "text-anchor": "middle", "font-size": "12.5", fill: m.relation && m.relation !== "Moi" ? "#1f6a4b" : "#5b6b63" }, trunc(sub, 14)) : null);
@@ -350,7 +351,7 @@ export function drawTree(allMembers, meId, onPick, opts = {}) {
         onclick: (e) => { e.stopPropagation(); onFamily(m.id); }, onkeydown: (e) => { if (e.key === "Enter") onFamily(m.id); } },
         s("circle", { cx: bx, cy: by2, r: br + 3, fill: "#fff" }),
         s("circle", { cx: bx, cy: by2, r: br, fill: sf, stroke: si, "stroke-width": "1.5" }),
-        sp?.photo ? pic(sp.photo, bx, by2, br - 1) : s("text", { x: bx, y: by2 + 4, "text-anchor": "middle", "font-size": "10.5", "font-weight": "700", fill: si }, sp ? initials(sp) : "♥"),
+        sp?.photo ? pic(media(sp.photo), bx, by2, br - 1) : s("text", { x: bx, y: by2 + 4, "text-anchor": "middle", "font-size": "10.5", "font-weight": "700", fill: si }, sp ? initials(sp) : "♥"),
         f.kids ? s("g", {},
           s("circle", { cx: bx + 13, cy: by2 + 12, r: 9, fill: si, stroke: "#fff", "stroke-width": "1.5" }),
           s("text", { x: bx + 13, y: by2 + 15.5, "text-anchor": "middle", "font-size": "10", "font-weight": "700", fill: "#fff" }, String(f.kids))) : null));

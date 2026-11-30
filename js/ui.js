@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO } from "./api.js?v=1795728291";
+import { api, DEMO, media } from "./api.js?v=1796082308";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -93,14 +93,14 @@ export const VIS_LABEL = { private: "Privé", family: "Toute la famille", custom
 
 // Image ou fichier servi par le serveur Miff (dans la démo : par le navigateur lui-même).
 export function apiImg(url, attrs = {}) {
-  if (!DEMO) return h("img", { ...attrs, src: url });
+  if (!DEMO) return h("img", { ...attrs, src: media(url) });
   const img = h("img", attrs);
   api.get(url).then((b) => { img.src = URL.createObjectURL(b); }).catch(() => { img.alt = "Aperçu indisponible"; });
   return img;
 }
 
 export function apiLink(url, attrs, label, filename) {
-  if (!DEMO) return h("a", { ...attrs, href: url, target: filename ? null : "_blank" }, label);
+  if (!DEMO) return h("a", { ...attrs, href: media(url), target: filename ? null : "_blank" }, label);
   return h("a", { ...attrs, href: "#", onclick: async (e) => {
     e.preventDefault();
     const b = await api.get(url);

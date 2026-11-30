@@ -1,10 +1,10 @@
 // Version de démonstration : le « serveur » Miff tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1795728291";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1795728291";
-import { makeSeedPages, SEED } from "./seed.js?v=1795728291";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796082308";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796082308";
+import { makeSeedPages, SEED } from "./seed.js?v=1796082308";
 
-const KEY = "miff-demo-db-v7", SESSION = "miff-demo-user";
+const KEY = "miff-demo-db-v8", SESSION = "miff-demo-user";
 
 const RELATION_GROUPS = {
   parents: "Mes parents", siblings: "Mes frères et sœurs", spouse: "Mon conjoint", children: "Mes enfants",
@@ -368,8 +368,28 @@ export async function handle(method, url, body) {
   if (path === "/api/health") return { ok: true, version: "démo", ocr: true };
   if (path === "/api/login" && method === "POST") {
     const usr = db.users.find((x) => x.username.toLowerCase() === (body.username || "").trim().toLowerCase());
+    const jr = (db.join?.requests || []).find((r) => r.status === "pending" && r.username === (body.username || "").trim() && r.password === body.password);
+    if (!usr && jr) fail(403, "Votre demande pour rejoindre la famille attend l'accord d'un chef de famille.");
     if (!usr || usr.password !== body.password) fail(401, "Identifiant ou mot de passe incorrect.");
     localStorage.setItem(SESSION, String(usr.id)); return { ok: true };
+  }
+  // ---------------------------------------------------------- Rejoindre la famille avec le code (démo)
+  const JOIN_REL = { child: "Enfant de", parent: "Parent de", spouse: "Époux / épouse de", sibling: "Frère / sœur de" };
+  db.join ||= { code: "SAID-K7P2QX", enabled: true, requests: [{ id: 1, first_name: "Samir", last_name: "Mze", sex: "M", birth_date: "1991-03-14", relation: "sibling", rel_member_id: 32,
+    note: "Je suis le grand frère de Nadia (exemple inventé pour la démo).", username: "samir", password: "demo1234", status: "pending", created_at: new Date().toISOString().slice(0, 19) }] };
+  if (R(/^\/api\/join\/([\w-]+)$/)) {
+    if (!db.join.enabled || m[1].toUpperCase() !== db.join.code) fail(404, "Ce code famille n'existe pas ou n'est plus valable. Demandez-le à un chef de famille.");
+    if (method === "GET") return { family: "Said", members: db.members.filter((x) => !x.deceased).map((x) => ({ id: x.id, first_name: x.first_name, last_name: x.last_name })).sort((a, b) => a.first_name.localeCompare(b.first_name)) };
+    if (!JOIN_REL[body.relation]) fail(400, "Choisissez votre lien avec la famille.");
+    if (!body.rel_member_id) fail(400, "Choisissez la personne à qui vous êtes lié.");
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test((body.username || "").trim())) fail(400, "Identifiant : 3 à 32 lettres, chiffres, points ou tirets, sans espace.");
+    if (db.users.some((x) => x.username.toLowerCase() === body.username.trim().toLowerCase()) || db.join.requests.some((r) => r.status === "pending" && r.username === body.username.trim())) fail(400, "Cet identifiant est déjà pris.");
+    if ((body.password || "").length < 8) fail(400, "Mot de passe : 8 caractères minimum.");
+    const id = db.join.requests.reduce((a, r) => Math.max(a, r.id), 0) + 1;
+    db.join.requests.push({ id, ...body, username: body.username.trim(), status: "pending", created_at: new Date().toISOString().slice(0, 19) });
+    const rel = db.members.find((x) => x.id === body.rel_member_id);
+    for (const a of db.users.filter((x) => x.is_admin)) notify(a.member_id, "join", `${body.first_name} ${body.last_name || ""} demande à rejoindre la famille (${JOIN_REL[body.relation].toLowerCase()} ${rel?.first_name}).`, "#/notifications");
+    save(); return { ok: true, id };
   }
   if (path === "/api/logout") { localStorage.removeItem(SESSION); return { ok: true }; }
   if (path === "/api/demo/reset") { localStorage.removeItem(KEY); db = null; await seed(); return { ok: true }; }
@@ -412,6 +432,44 @@ export async function handle(method, url, body) {
     db.invites = db.invites.filter((i) => i.member_id !== body.member_id);
     db.invites.push({ token, member_id: body.member_id }); save(); return { token };
   }
+  if (path.startsWith("/api/join-") || R(/^\/api\/accounts\/\d+\/admin$/)) {
+    if (!user.is_admin) fail(403, "Réservé à l'administrateur");
+    if (path === "/api/join-code" && method === "GET") return { code: db.join.enabled ? db.join.code : "", enabled: db.join.enabled };
+    if (path === "/api/join-code" && method === "PUT") {
+      db.join.enabled = body.enabled !== false;
+      if (body.regenerate) db.join.code = "SAID-" + Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
+      save(); return { code: db.join.enabled ? db.join.code : "", enabled: db.join.enabled };
+    }
+    if (path === "/api/join-requests") return db.join.requests.filter((r) => r.status === "pending").map((r) => {
+      const rel = db.members.find((x) => x.id === r.rel_member_id);
+      const maybe = db.members.filter((x) => !accs.has(x.id) && x.first_name.toLowerCase() === r.first_name.trim().toLowerCase()).map((x) => ({ id: x.id, name: `${x.first_name} ${x.last_name || ""}`.trim() }));
+      return { ...r, password: undefined, relation_label: JOIN_REL[r.relation], rel_name: rel ? `${rel.first_name} ${rel.last_name || ""}`.trim() : "?", maybe };
+    });
+    if (R(/^\/api\/join-requests\/(\d+)\/(accept|refuse)$/)) {
+      const r = db.join.requests.find((x) => x.id === Number(m[1]) && x.status === "pending"); if (!r) fail(404, "Demande introuvable ou déjà traitée");
+      if (m[2] === "refuse") { r.status = "refused"; save(); return { ok: true }; }
+      let mid = body?.member_id;
+      if (!mid) {
+        const rel = db.members.find((x) => x.id === r.rel_member_id);
+        const extra = {};
+        if (r.relation === "child") { const sp = [...tree.spouses(rel.id)]; const other = sp.length === 1 ? sp[0] : null; Object.assign(extra, rel.sex === "F" ? { mother_id: rel.id, father_id: other } : { father_id: rel.id, mother_id: other }); }
+        if (r.relation === "sibling") Object.assign(extra, { father_id: rel.father_id, mother_id: rel.mother_id });
+        if (r.relation === "spouse") extra.spouse_of = rel.id;
+        if (r.relation === "parent") extra.parent_of = rel.id;
+        mid = (await handle("POST", "/api/members", { first_name: r.first_name, last_name: r.last_name || "", sex: r.sex || "", birth_date: r.birth_date || "", ...extra })).id;
+      }
+      const uid = nextId("users");
+      db.users.push({ id: uid, member_id: mid, username: r.username, password: r.password, is_admin: false, default_visibility: "" });
+      r.status = "accepted"; notify(mid, "join", "Bienvenue dans la famille ! Votre demande a été acceptée.", `#/personne/${mid}`);
+      save(); return { ok: true, member_id: mid, user_id: uid };
+    }
+    if (R(/^\/api\/accounts\/(\d+)\/admin$/)) {
+      const t = db.users.find((x) => x.id === Number(m[1])); if (!t) fail(404, "Compte introuvable");
+      if (!body.is_admin && t.is_admin && db.users.filter((x) => x.is_admin).length <= 1) fail(400, "Il faut garder au moins un chef de famille.");
+      if (body.is_admin && !t.is_admin) notify(t.member_id, "join", "Vous êtes maintenant chef de famille : vous pouvez inviter et accepter les nouveaux membres.", "#/reglages");
+      t.is_admin = !!body.is_admin; save(); return { ok: true };
+    }
+  }
   if (path === "/api/accounts") return db.users.map((x) => { const mm = db.members.find((y) => y.id === x.member_id); return { id: x.id, username: x.username, is_admin: x.is_admin, member_id: x.member_id, first_name: mm.first_name, last_name: mm.last_name }; });
   if (R(/^\/api\/accounts\/(\d+)\/reset$/)) { const t = db.users.find((x) => x.id === Number(m[1])); const pw = Math.random().toString(36).slice(2, 10); t.password = pw; save(); return { temporary_password: pw }; }
 
@@ -436,6 +494,24 @@ export async function handle(method, url, body) {
       if (other) db.unions.push({ id: nextId("unions"), a_id: other, b_id: id });
     }
     save(); return { id };
+  }
+  // ---------------------------------------------------------- Stockage (simulé dans la démo)
+  if (path.startsWith("/api/storage")) {
+    if (!user.is_admin) fail(403, "Réservé au chef de famille.");
+    db.storage ||= { kind: "local", cfg: {}, last_backup: "" };
+    const check = (b) => {
+      const c = b.cfg || {};
+      if (b.kind === "s3" && !(c.endpoint && c.bucket && c.access_key && c.secret_key)) fail(400, "Remplissez l'adresse, le nom de l'espace (bucket) et les deux clés.");
+      if (b.kind === "webdav" && !(c.url && c.username)) fail(400, "Remplissez l'adresse WebDAV, l'identifiant et le mot de passe.");
+    };
+    if (path === "/api/storage" && method === "GET") {
+      const mask = (k, c) => Object.fromEntries(Object.entries(c).map(([x, v]) => [x, ["secret_key", "password"].includes(x) && v ? "••••••••" : v]));
+      return { kind: db.storage.kind, cfg: mask(db.storage.kind, db.storage.cfg), move: { running: false, done: 0, total: 0, error: "" }, last_backup: db.storage.last_backup,
+        documents: db.docs.length, size_mb: Math.round(db.docs.reduce((a, d) => a + (d.size || 0), 0) / 1e5) / 10, data_dir: "démo" };
+    }
+    if (path === "/api/storage/test") { check(body); await new Promise((r) => setTimeout(r, 600)); return body.kind === "local" ? { ok: true, free_gb: 1840.5 } : { ok: true }; }
+    if (path === "/api/storage" && method === "PUT") { check(body); db.storage.kind = body.kind; db.storage.cfg = body.cfg || {}; save(); return { ok: true }; }
+    if (path === "/api/storage/backup") { db.storage.last_backup = new Date().toISOString().slice(0, 19); save(); return { name: "sauvegarde/miff-" + db.storage.last_backup.slice(0, 10) + ".db" }; }
   }
   // ---------------------------------------------------------- Automatisations (boîte mail simulée)
   if (path === "/api/autos" && method === "GET") {
