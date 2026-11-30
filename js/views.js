@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796082308";
-import { openScanner } from "./scanner.js?v=1796082308";
-import { drawTree, familyView } from "./tree.js?v=1796082308";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796082308";
-import { apiImg, apiLink, ask, errBox, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796082308";
+import { api } from "./api.js?v=1796083087";
+import { openScanner } from "./scanner.js?v=1796083087";
+import { drawTree, familyView } from "./tree.js?v=1796083087";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796083087";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796083087";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -135,7 +135,13 @@ export function viewLogin() {
   const go = async (e) => {
     e.preventDefault(); err.replaceChildren();
     try { await api.post("/api/login", { username: u.value, password: p.value }); location.hash = "#/arbre"; location.reload(); }
-    catch (x) { err.replaceChildren(errBox(x)); }
+    catch (x) {
+      err.replaceChildren(errBox(x));
+      if (x.status === 403) {
+        const st = await api.post("/api/join-status", { username: u.value, password: p.value }).catch(() => null);
+        if (st && st.status === "info") document.querySelector("#app").replaceChildren(joinReplyView(u.value, p.value, st));
+      }
+    }
   };
   return h("form", { class: "login", onsubmit: go },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
@@ -1424,7 +1430,7 @@ export async function viewStorage() {
 export const appLink = (hash) => location.href.split("#")[0] + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796082308")).default;
+  const qrcode = (await import("./qrcode.js?v=1796083087")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1449,6 +1455,8 @@ export async function viewJoin(code0 = "") {
     const rel = h("select", { class: "field" }, REL_LABELS.map(([k, l]) => h("option", { value: k }, l)));
     const who = h("select", { class: "field", required: true }, h("option", { value: "" }, "Choisir une personne"), info.members.map((m) => h("option", { value: m.id }, `${m.first_name} ${m.last_name}`.trim())));
     const note = h("textarea", { class: "field", rows: 2, placeholder: "ex. Je suis le fils aîné d'Ibrahim, je vis à Marseille." });
+    const idPick = photoPick("id", "Pièce d'identité", "Carte d'identité, passeport ou titre de séjour, bien lisible.", "environment");
+    const facePick = photoPick("face", "Photo de mon visage", "Une photo de face, sans lunettes de soleil.", "user");
     const u = h("input", { class: "field", autocapitalize: "none", autocomplete: "username", required: true });
     const p = h("input", { class: "field", type: "password", minlength: 8, required: true, autocomplete: "new-password" });
     fn.oninput = () => { u.value = fn.value.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""); };
@@ -1456,10 +1464,14 @@ export async function viewJoin(code0 = "") {
     wrap.replaceChildren(h("form", { onsubmit: async (e) => {
       e.preventDefault(); err2.replaceChildren();
       try {
-        await api.post(`/api/join/${encodeURIComponent(code)}`, { first_name: fn.value, last_name: ln.value, sex: sex.value, birth_date: bd.value, relation: rel.value,
-          rel_member_id: Number(who.value), note: note.value, username: u.value, password: p.value });
+        if (!idPick.file || !facePick.file) throw new Error("Ajoutez une photo de votre pièce d'identité et une photo de votre visage.");
+        const fd = new FormData();
+        Object.entries({ first_name: fn.value, last_name: ln.value, sex: sex.value, birth_date: bd.value, relation: rel.value,
+          rel_member_id: who.value, note: note.value, username: u.value, password: p.value }).forEach(([k, v]) => fd.append(k, v));
+        fd.append("id_photo", idPick.file, "identite.jpg"); fd.append("face_photo", facePick.file, "visage.jpg");
+        await api.form(`/api/join/${encodeURIComponent(code)}`, fd);
         wrap.replaceChildren(h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }), h("h1", {}, "Demande envoyée !"),
-          h("p", {}, "Un chef de famille va vérifier qui vous êtes. Dès qu'il accepte, connectez-vous avec l'identifiant ", h("b", {}, u.value), " et votre mot de passe."),
+          h("p", {}, "Un chef de famille va vérifier qui vous êtes. Dès qu'il accepte, connectez-vous avec l'identifiant ", h("b", {}, u.value), " et votre mot de passe. S'il vous pose une question, vous la verrez en essayant de vous connecter."),
           h("a", { class: "btn", href: "#/connexion", onclick: () => setTimeout(() => location.reload(), 0) }, "Aller à la connexion"));
       } catch (x) { err2.replaceChildren(errBox(x)); }
     } },
@@ -1470,6 +1482,9 @@ export async function viewJoin(code0 = "") {
       h("div", { class: "row" }, h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Sexe"), sex), h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Date de naissance"), bd)),
       h("label", { class: "lbl" }, "Mon lien avec la famille"), rel, who,
       h("label", { class: "lbl" }, "Un mot pour le chef de famille (facultatif)"), note,
+      h("h3", { style: "margin:16px 0 4px" }, "Vérification"),
+      h("p", { class: "small muted", style: "margin:0 0 8px" }, "Pour protéger la famille, un chef de famille vérifie qui vous êtes. Vos photos ne sont vues que par les chefs de famille et sont effacées dès qu'ils ont répondu."),
+      h("div", { class: "verifgrid" }, idPick.el, facePick.el),
       h("label", { class: "lbl" }, "Identifiant"), u, h("label", { class: "lbl" }, "Mot de passe (8 caractères minimum)"), p,
       err2, h("button", { class: "btn", type: "submit" }, "Envoyer ma demande"),
       h("a", { class: "btn ghost", href: "#/connexion", onclick: () => setTimeout(() => location.reload(), 0) }, "Annuler")));
@@ -1504,6 +1519,59 @@ async function joinCodeCard() {
       h("button", { class: "chip", onclick: async () => { if (await ask("Désactiver le code famille ?")) set({ enabled: false }); } }, "Désactiver")));
 }
 
+function photoPick(kind, title, hint, facing) {
+  const input = h("input", { type: "file", accept: "image/*", capture: facing, hidden: true });
+  const prev = h("div", { class: "verifprev" }, kind === "id" ? "🪪" : "🙂");
+  const o = { file: null };
+  input.onchange = async () => {
+    const f = input.files[0]; if (!f) return;
+    try { o.file = await fitJpeg(f, 1400); } catch { o.file = f; }
+    prev.replaceChildren(h("img", { src: URL.createObjectURL(o.file), alt: title }));
+    btn.textContent = "Changer";
+  };
+  const btn = h("button", { class: "btn sec", type: "button", onclick: () => input.click() }, "Prendre la photo");
+  o.el = h("div", { class: "verif" }, prev, h("b", {}, title), h("small", { class: "muted" }, hint), btn, input);
+  return o;
+}
+
+function askMore(r) {
+  const q = h("textarea", { class: "field", rows: 3, placeholder: "ex. Qui est ta mère ? Peux-tu renvoyer une photo plus nette de ta carte ?" });
+  const err = h("div");
+  const close = sheet(h("h2", {}, `Demander plus d'infos à ${r.first_name}`),
+    h("p", { class: "muted" }, "Votre question s'affiche quand la personne essaie de se connecter. Elle peut répondre et renvoyer des photos."),
+    q, err,
+    h("button", { class: "btn", onclick: async () => {
+      try { await api.post(`/api/join-requests/${r.id}/ask`, { question: q.value }); close(); toast("Question envoyée"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+      catch (x) { err.replaceChildren(errBox(x)); }
+    } }, "Envoyer la question"),
+    h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
+}
+
+// La personne qui a demandé à rejoindre répond à la question d'un chef de famille.
+export function joinReplyView(username, password, st) {
+  const ans = h("textarea", { class: "field", rows: 3, placeholder: "Votre réponse" });
+  const idPick = photoPick("id", "Nouvelle photo de la pièce d'identité", "Facultatif", "environment");
+  const facePick = photoPick("face", "Nouvelle photo de face", "Facultatif", "user");
+  const err = h("div");
+  const wrap = h("div", { class: "login" });
+  wrap.replaceChildren(h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
+    h("h1", {}, `Bonjour ${st.first_name}`),
+    h("p", {}, "Un chef de famille vous pose une question avant d'accepter votre demande :"),
+    h("div", { class: "qa" }, st.question),
+    h("label", { class: "lbl" }, "Ma réponse"), ans,
+    h("div", { class: "verifgrid" }, idPick.el, facePick.el),
+    err,
+    h("button", { class: "btn", onclick: async () => {
+      const fd = new FormData(); fd.append("username", username); fd.append("password", password); fd.append("answer", ans.value);
+      if (idPick.file) fd.append("id_photo", idPick.file, "identite.jpg");
+      if (facePick.file) fd.append("face_photo", facePick.file, "visage.jpg");
+      try { await api.form("/api/join-reply", fd); wrap.replaceChildren(h("h1", {}, "Réponse envoyée"), h("p", {}, "Le chef de famille va la lire. Vous pourrez vous connecter dès qu'il aura accepté."), h("button", { class: "btn", onclick: () => location.reload() }, "Retour")); }
+      catch (x) { err.replaceChildren(errBox(x)); }
+    } }, "Envoyer ma réponse"),
+    h("button", { class: "btn ghost", onclick: () => location.reload() }, "Retour"));
+  return wrap;
+}
+
 async function joinRequestCards() {
   if (!state.me.is_admin) return null;
   const reqs = await api.get("/api/join-requests").catch(() => []);
@@ -1513,16 +1581,24 @@ async function joinRequestCards() {
     const choice = h("select", { class: "field" }, h("option", { value: "" }, `Ajouter dans l'arbre : ${r.relation_label.toLowerCase()} ${r.rel_name}`),
       r.maybe.map((m) => h("option", { value: m.id }, `C'est ${m.name}, déjà dans l'arbre`)));
     return h("div", { class: "card" },
-      h("div", { class: "set" }, h("b", {}, `${r.first_name} ${r.last_name}`.trim()), h("small", { class: "muted" }, frDate(r.created_at))),
+      h("div", { class: "set" }, h("b", {}, `${r.first_name} ${r.last_name}`.trim()),
+        r.status === "info" ? h("span", { class: "tag warn" }, "Question envoyée") : h("small", { class: "muted" }, frDate(r.created_at))),
       h("p", { class: "small", style: "margin:4px 0" }, `${r.relation_label} `, h("b", {}, r.rel_name), r.birth_date ? ` · né(e) le ${frDate(r.birth_date)}` : "", ` · identifiant ${r.username}`),
       r.note ? h("p", { class: "small muted", style: "margin:4px 0" }, `« ${r.note} »`) : null,
+      r.photos.length ? h("div", { class: "verifgrid" }, r.photos.map((k) => h("figure", { class: "verif" },
+        apiImg(`/api/join-requests/${r.id}/photo/${k}`, { alt: k === "id" ? "Pièce d'identité" : "Photo de face", onclick: (e) => sheet(h("img", { src: e.target.src, style: "width:100%;border-radius:12px" }), h("button", { class: "btn ghost", onclick: (ev) => ev.target.closest(".sheet")?.remove() }, "Fermer")) }),
+        h("figcaption", {}, k === "id" ? "Pièce d'identité" : "Photo de face")))) : h("p", { class: "small muted" }, "Pas de photo."),
+      r.question ? h("div", { class: "qa" }, h("div", {}, h("b", {}, "Question : "), r.question.replace(/^[^:]+ : /, "")),
+        r.status === "pending" && r.answer ? h("div", {}, h("b", {}, "Réponse : "), r.answer) : h("div", { class: "muted" }, "En attente de sa réponse…")) : null,
+      h("p", { class: "small muted", style: "margin:6px 0 0" }, "🔒 Photos visibles par les chefs de famille seulement, effacées après votre décision."),
       r.maybe.length ? choice : null,
-      h("div", { class: "row", style: "gap:8px;margin-top:8px" },
+      h("div", { class: "row", style: "gap:8px;margin-top:8px;flex-wrap:wrap" },
         h("button", { class: "btn", style: "flex:1", onclick: async () => {
-          try { await api.post(`/api/join-requests/${r.id}/accept`, { member_id: Number(choice.value) || null }); toast(`${r.first_name} a rejoint la famille`); await loadMembers(true); rerender(); }
+          try { await api.post(`/api/join-requests/${r.id}/accept`, { member_id: Number(choice.value) || null }); toast(`${r.first_name} a rejoint la famille`); await loadMembers(); rerender(); }
           catch (x) { toast(x.message); }
         } }, "Accepter"),
-        h("button", { class: "btn ghost", style: "flex:1", onclick: async () => { if (await ask(`Refuser la demande de ${r.first_name} ?`)) { await api.post(`/api/join-requests/${r.id}/refuse`); rerender(); } } }, "Refuser")));
+        h("button", { class: "btn sec", style: "flex:1", onclick: () => askMore(r) }, "Demander plus d'infos"),
+        h("button", { class: "btn ghost", style: "flex:1 1 100%", onclick: async () => { if (await ask(`Refuser la demande de ${r.first_name} ?`)) { await api.post(`/api/join-requests/${r.id}/refuse`); rerender(); } } }, "Refuser")));
   })];
 }
 

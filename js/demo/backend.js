@@ -1,10 +1,10 @@
 // Version de démonstration : le « serveur » Miff tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796082308";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796082308";
-import { makeSeedPages, SEED } from "./seed.js?v=1796082308";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796083087";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796083087";
+import { makeSeedPages, SEED } from "./seed.js?v=1796083087";
 
-const KEY = "miff-demo-db-v8", SESSION = "miff-demo-user";
+const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
 const RELATION_GROUPS = {
   parents: "Mes parents", siblings: "Mes frères et sœurs", spouse: "Mon conjoint", children: "Mes enfants",
@@ -43,6 +43,25 @@ async function fakeMailDoc(title, from) {
   g.font = "26px sans-serif";
   ["Document reçu par mail et rangé automatiquement par Miff.", "Exemple de démonstration.", "", `Date : ${new Date().toLocaleDateString("fr-FR")}`].forEach((l, i) => g.fillText(l, 70, 360 + i * 46));
   return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+}
+
+// ------------------------------------------------------------ Photos de vérification (démo)
+function toDataUrl(f) { return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); }); }
+function fakeIdCard(r) {
+  const c = document.createElement("canvas"); c.width = 640; c.height = 404; const g = c.getContext("2d");
+  g.fillStyle = "#dfe9f3"; g.fillRect(0, 0, 640, 404); g.fillStyle = "#2c4a6b"; g.fillRect(0, 0, 640, 60);
+  g.fillStyle = "#fff"; g.font = "bold 24px sans-serif"; g.fillText("CARTE D'IDENTITÉ — EXEMPLE", 24, 40);
+  g.fillStyle = "#b9c7d6"; g.fillRect(24, 90, 170, 220); g.fillStyle = "#8ea3b8"; g.beginPath(); g.arc(109, 170, 45, 0, 7); g.fill(); g.fillRect(49, 225, 120, 85);
+  g.fillStyle = "#1b2a3a"; g.font = "20px sans-serif";
+  [["Nom", r.last_name || ""], ["Prénom", r.first_name], ["Né(e) le", r.birth_date || ""], ["N°", "DEMO-000000"]].forEach(([k, v], i) => { g.fillText(`${k} : ${v}`, 220, 120 + i * 44); });
+  g.fillStyle = "rgba(200,30,30,.35)"; g.font = "bold 64px sans-serif"; g.save(); g.translate(200, 330); g.rotate(-0.25); g.fillText("DÉMO", 0, 0); g.restore();
+  return c.toDataURL("image/jpeg", 0.85);
+}
+function fakeFace(r) {
+  const c = document.createElement("canvas"); c.width = 480; c.height = 360; const g = c.getContext("2d");
+  g.fillStyle = "#e9efe9"; g.fillRect(0, 0, 480, 360); g.fillStyle = "#7a5a46"; g.beginPath(); g.arc(240, 150, 80, 0, 7); g.fill();
+  g.fillRect(150, 240, 180, 120); g.fillStyle = "#1f2a22"; g.font = "bold 22px sans-serif"; g.textAlign = "center"; g.fillText(`${r.first_name} — photo d'exemple`, 240, 345);
+  return c.toDataURL("image/jpeg", 0.85);
 }
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -368,8 +387,8 @@ export async function handle(method, url, body) {
   if (path === "/api/health") return { ok: true, version: "démo", ocr: true };
   if (path === "/api/login" && method === "POST") {
     const usr = db.users.find((x) => x.username.toLowerCase() === (body.username || "").trim().toLowerCase());
-    const jr = (db.join?.requests || []).find((r) => r.status === "pending" && r.username === (body.username || "").trim() && r.password === body.password);
-    if (!usr && jr) fail(403, "Votre demande pour rejoindre la famille attend l'accord d'un chef de famille.");
+    const jr = (db.join?.requests || []).find((r) => ["pending", "info"].includes(r.status) && r.username === (body.username || "").trim() && r.password === body.password);
+    if (!usr && jr) fail(403, jr.status === "info" ? "Un chef de famille vous pose une question avant d'accepter votre demande." : "Votre demande pour rejoindre la famille attend l'accord d'un chef de famille.");
     if (!usr || usr.password !== body.password) fail(401, "Identifiant ou mot de passe incorrect.");
     localStorage.setItem(SESSION, String(usr.id)); return { ok: true };
   }
@@ -380,16 +399,32 @@ export async function handle(method, url, body) {
   if (R(/^\/api\/join\/([\w-]+)$/)) {
     if (!db.join.enabled || m[1].toUpperCase() !== db.join.code) fail(404, "Ce code famille n'existe pas ou n'est plus valable. Demandez-le à un chef de famille.");
     if (method === "GET") return { family: "Said", members: db.members.filter((x) => !x.deceased).map((x) => ({ id: x.id, first_name: x.first_name, last_name: x.last_name })).sort((a, b) => a.first_name.localeCompare(b.first_name)) };
+    const fd = body; body = Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === "string")); body.rel_member_id = Number(body.rel_member_id);
     if (!JOIN_REL[body.relation]) fail(400, "Choisissez votre lien avec la famille.");
     if (!body.rel_member_id) fail(400, "Choisissez la personne à qui vous êtes lié.");
+    const idf = fd.get("id_photo"), facef = fd.get("face_photo");
+    if (!idf?.size || !facef?.size) fail(400, "Ajoutez une photo de votre pièce d'identité et une photo de votre visage.");
     if (!/^[A-Za-z0-9._-]{3,32}$/.test((body.username || "").trim())) fail(400, "Identifiant : 3 à 32 lettres, chiffres, points ou tirets, sans espace.");
     if (db.users.some((x) => x.username.toLowerCase() === body.username.trim().toLowerCase()) || db.join.requests.some((r) => r.status === "pending" && r.username === body.username.trim())) fail(400, "Cet identifiant est déjà pris.");
     if ((body.password || "").length < 8) fail(400, "Mot de passe : 8 caractères minimum.");
     const id = db.join.requests.reduce((a, r) => Math.max(a, r.id), 0) + 1;
-    db.join.requests.push({ id, ...body, username: body.username.trim(), status: "pending", created_at: new Date().toISOString().slice(0, 19) });
+    db.join.requests.push({ id, ...body, username: body.username.trim(), status: "pending", question: "", answer: "", created_at: new Date().toISOString().slice(0, 19),
+      photos: { id: await toDataUrl(idf), face: await toDataUrl(facef) } });
     const rel = db.members.find((x) => x.id === body.rel_member_id);
     for (const a of db.users.filter((x) => x.is_admin)) notify(a.member_id, "join", `${body.first_name} ${body.last_name || ""} demande à rejoindre la famille (${JOIN_REL[body.relation].toLowerCase()} ${rel?.first_name}).`, "#/notifications");
     save(); return { ok: true, id };
+  }
+  if (path === "/api/join-status" || path === "/api/join-reply") {
+    const get = (k) => (body instanceof FormData ? body.get(k) : body[k]) || "";
+    const r = (db.join?.requests || []).find((x) => ["pending", "info"].includes(x.status) && x.username === String(get("username")).trim() && x.password === get("password"));
+    if (path === "/api/join-status") { if (!r) fail(404, "Aucune demande en cours avec cet identifiant."); return { status: r.status, question: r.question, first_name: r.first_name }; }
+    if (!r || r.status !== "info") fail(404, "Aucune question en attente pour cette demande.");
+    const idf = body.get("id_photo"), facef = body.get("face_photo");
+    if (!get("answer") && !idf && !facef) fail(400, "Écrivez une réponse ou ajoutez une photo.");
+    r.photos ||= {}; if (idf?.size) r.photos.id = await toDataUrl(idf); if (facef?.size) r.photos.face = await toDataUrl(facef);
+    r.status = "pending"; r.answer = String(get("answer")).trim();
+    for (const a of db.users.filter((x) => x.is_admin)) notify(a.member_id, "join", `${r.first_name} a répondu à votre question pour rejoindre la famille.`, "#/notifications");
+    save(); return { ok: true };
   }
   if (path === "/api/logout") { localStorage.removeItem(SESSION); return { ok: true }; }
   if (path === "/api/demo/reset") { localStorage.removeItem(KEY); db = null; await seed(); return { ok: true }; }
@@ -440,14 +475,26 @@ export async function handle(method, url, body) {
       if (body.regenerate) db.join.code = "SAID-" + Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
       save(); return { code: db.join.enabled ? db.join.code : "", enabled: db.join.enabled };
     }
-    if (path === "/api/join-requests") return db.join.requests.filter((r) => r.status === "pending").map((r) => {
+    if (R(/^\/api\/join-requests\/(\d+)\/photo\/(id|face)$/)) {
+      const r = db.join.requests.find((x) => x.id === Number(m[1]) && ["pending", "info"].includes(x.status)); if (!r) fail(404, "Photo introuvable");
+      r.photos ||= {};
+      if (!r.photos[m[2]]) { r.photos[m[2]] = m[2] === "id" ? fakeIdCard(r) : fakeFace(r); save(); }
+      return await (await fetch(r.photos[m[2]])).blob();
+    }
+    if (R(/^\/api\/join-requests\/(\d+)\/ask$/)) {
+      const r = db.join.requests.find((x) => x.id === Number(m[1]) && ["pending", "info"].includes(x.status)); if (!r) fail(404, "Demande introuvable ou déjà traitée");
+      if (!String(body.question || "").trim()) fail(400, "Écrivez votre question.");
+      r.status = "info"; r.question = `${db.members.find((x) => x.id === user.member_id)?.first_name} : ${body.question.trim()}`; r.answer = ""; save(); return { ok: true };
+    }
+    if (path === "/api/join-requests") return db.join.requests.filter((r) => ["pending", "info"].includes(r.status)).map((r) => {
       const rel = db.members.find((x) => x.id === r.rel_member_id);
       const maybe = db.members.filter((x) => !accs.has(x.id) && x.first_name.toLowerCase() === r.first_name.trim().toLowerCase()).map((x) => ({ id: x.id, name: `${x.first_name} ${x.last_name || ""}`.trim() }));
-      return { ...r, password: undefined, relation_label: JOIN_REL[r.relation], rel_name: rel ? `${rel.first_name} ${rel.last_name || ""}`.trim() : "?", maybe };
+      return { ...r, password: undefined, photos: ["id", "face"], relation_label: JOIN_REL[r.relation], rel_name: rel ? `${rel.first_name} ${rel.last_name || ""}`.trim() : "?", maybe };
     });
     if (R(/^\/api\/join-requests\/(\d+)\/(accept|refuse)$/)) {
-      const r = db.join.requests.find((x) => x.id === Number(m[1]) && x.status === "pending"); if (!r) fail(404, "Demande introuvable ou déjà traitée");
-      if (m[2] === "refuse") { r.status = "refused"; save(); return { ok: true }; }
+      const r = db.join.requests.find((x) => x.id === Number(m[1]) && ["pending", "info"].includes(x.status)); if (!r) fail(404, "Demande introuvable ou déjà traitée");
+      if (m[2] === "refuse") { r.status = "refused"; delete r.photos; save(); return { ok: true }; }
+      delete r.photos; // photos de vérification effacées après la décision
       let mid = body?.member_id;
       if (!mid) {
         const rel = db.members.find((x) => x.id === r.rel_member_id);

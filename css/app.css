@@ -365,3 +365,13 @@ a.card.autolink{display:block;color:inherit;text-decoration:none;border:1px soli
 .set.acct>span:first-child{flex:1 1 100%}
 .acctctl{gap:12px;flex:1 1 100%;justify-content:space-between}
 .chefl .switch{margin-left:2px}
+/* Vérification des nouveaux membres */
+.verifgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+.verif{margin:0;display:flex;flex-direction:column;gap:4px;align-items:stretch;text-align:center}
+.verif small{font-size:12px;line-height:1.3}
+.verif .btn{min-height:40px;padding:8px;font-size:14px}
+.verifprev{aspect-ratio:4/3;border-radius:12px;background:var(--surf);border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:34px;overflow:hidden}
+.verifprev img,.verif>img{width:100%;height:100%;object-fit:cover;display:block}
+.verif>img{aspect-ratio:4/3;border-radius:12px;cursor:zoom-in;background:var(--surf)}
+.verif figcaption{font-size:12px;color:var(--quiet)}
+.qa{background:var(--warnT);border-radius:12px;padding:10px 12px;font-size:14px;display:grid;gap:4px;margin:8px 0;text-align:left}

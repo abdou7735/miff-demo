@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1796082308";
+import { api, DEMO, media } from "./api.js?v=1796083087";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -126,4 +126,13 @@ export async function squareJpeg(file, size = 320) {
   const cv = document.createElement("canvas"); cv.width = cv.height = size;
   cv.getContext("2d").drawImage(bmp, (bmp.width - c) / 2, (bmp.height - c) / 2, c, c, 0, 0, size, size);
   return await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.86));
+}
+
+// Réduit une photo (sans la recadrer) : plus légère à envoyer, toujours lisible.
+export async function fitJpeg(file, max = 1400) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => createImageBitmap(file));
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+  return await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.85));
 }
