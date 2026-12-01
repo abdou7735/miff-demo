@@ -674,6 +674,8 @@ export async function handle(method, url, body) {
     if (body.account && !body.deceased && !nm.child) Object.assign(out, demoAccount(nm));
     save(); return out;
   }
+  if (path === "/api/me/delete" && method === "POST") fail(400, "Dans la démo, on ne supprime pas de compte. Dans votre vrai MemoDoc, ce bouton efface votre compte.");
+  if (R(/^\/api\/accounts\/(\d+)$/) && method === "DELETE") fail(400, "Dans la démo, on ne supprime pas de compte.");
   if (path === "/api/join-link") return { enabled: db.join.enabled, code: db.join.enabled ? db.join.code : "" };
   if (path === "/api/family/link" && method === "POST") {
     const to = Number(body.to) || user.member_id;
