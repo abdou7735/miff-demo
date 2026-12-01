@@ -1,18 +1,18 @@
 // Scanner intégré : caméra, cadre vert qui suit la feuille, redressement, plusieurs pages.
-import { api } from "./api.js?v=1796090763";
-import { h, s, toast } from "./ui.js?v=1796090763";
+import { api } from "./api.js?v=1796091636";
+import { h, s, toast } from "./ui.js?v=1796091636";
 
 const canLive = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext);
 
 // Charge une image (fichier ou blob) en tenant compte de la rotation du téléphone, et la réduit.
-async function normalize(blob, max = 3000) {
+async function normalize(blob, max = 4000) {
   const bmp = await createImageBitmap(blob).catch(() => null);
   if (!bmp) return blob;
   const sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
   c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.94));
 }
 
 async function shrink(blob, max = 900) { return normalize(blob, max); }
@@ -90,7 +90,7 @@ export function openScanner({ onDone, onCancel }) {
     const shutter = h("button", { class: "shutter", "aria-label": "Prendre la photo", onclick: () => shoot() });
     root.append(view, bottom(shutter), h("div", { class: "camhint" }, "Le cadre vert suit les bords de la feuille. La photo est redressée et recadrée automatiquement."), fileInput);
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 2560 }, height: { ideal: 1920 } }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2880 } }, audio: false });
     } catch (e) {
       toast("Caméra indisponible : autorisez-la dans les réglages du téléphone.");
       fileInput.click();
@@ -140,7 +140,7 @@ export function openScanner({ onDone, onCancel }) {
       c.getContext("2d").drawImage(video, 0, 0);
       const q = quad;
       stopCam();
-      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.95));
       adjust(blob, q);
     }
   }

@@ -1,7 +1,7 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796090763";
-import { errBox, h, icon, initials } from "./ui.js?v=1796090763";
-import * as V from "./views.js?v=1796090763";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796091636";
+import { errBox, h, icon, initials } from "./ui.js?v=1796091636";
+import * as V from "./views.js?v=1796091636";
 
 const app = document.getElementById("app");
 
@@ -13,7 +13,7 @@ const ROUTES = [
   [/^#\/arbre$/, "Notre famille", "arbre", () => V.viewTree()],
   [/^#\/personne\/(\d+)$/, "Fiche", "arbre", (m) => V.viewPerson(Number(m[1])), "#/arbre"],
   [/^#\/documents$/, "Documents", "documents", () => V.viewDocuments()],
-  [/^#\/dossier\/(\d+)$/, "Documents", "documents", (m) => V.viewFolder(Number(m[1])), "#/documents"],
+  [/^#\/dossier\/(\d+)(?:\/(mine|shared))?$/, "Documents", "documents", (m) => V.viewFolder(Number(m[1]), m[2] || ""), "#/documents"],
   [/^#\/document\/(\d+)$/, "Document", "documents", (m) => V.viewDocument(Number(m[1])), "back"],
   [/^#\/modifier\/(\d+)$/, "Modifier", "documents", (m) => V.viewEditDoc(Number(m[1])), "back"],
   [/^#\/ajouter$/, "Ajouter", "ajouter", () => V.viewAdd()],

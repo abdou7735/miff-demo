@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796090763";
-import { openScanner } from "./scanner.js?v=1796090763";
-import { drawTree, familyView } from "./tree.js?v=1796090763";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796090763";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796090763";
+import { api } from "./api.js?v=1796091636";
+import { openScanner } from "./scanner.js?v=1796091636";
+import { drawTree, familyView } from "./tree.js?v=1796091636";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796091636";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796091636";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -578,6 +578,32 @@ function expiryInfo(d) {
 }
 function expiryBadge(d) { const e = expiryInfo(d); return e ? h("span", { class: `badge ${e.cls}` }, e.short) : null; }
 
+/** Documents d'un dossier rangés par année, avec la date bien visible (quittances, factures, bulletins…). */
+function datedList(ds) {
+  const key = (d) => (d.year || d.created_at.slice(0, 10));
+  const groups = new Map();
+  for (const d of ds.slice().sort((a, b) => key(b).localeCompare(key(a)))) {
+    const y = d.locked ? "Privés" : key(d).slice(0, 4);
+    if (!groups.has(y)) groups.set(y, []);
+    groups.get(y).push(d);
+  }
+  return [...groups.entries()].map(([y, items]) => [h("div", { class: "yearhead" }, y), h("div", { class: "card", style: "margin-top:0" }, items.map(datedRow))]);
+}
+
+function dateTile(d) {
+  const m = (d.year || "").match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
+  if (!m || !m[2]) return h("span", { class: "dtile" }, h("b", {}, m ? m[1] : "—"), h("small", {}, m ? "année" : "sans date"));
+  const mo = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][Number(m[2]) - 1];
+  return h("span", { class: "dtile" }, h("b", {}, m[3] ? String(Number(m[3])) : mo), h("small", {}, m[3] ? `${mo} ${m[1]}` : m[1]));
+}
+
+function datedRow(d) {
+  if (d.locked) return docRow(d);
+  const meta = [d.person_name, !d.mine && d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ");
+  return h("a", { class: "doc dated", href: `#/document/${d.id}` }, dateTile(d),
+    h("span", {}, h("b", {}, d.title), meta ? h("span", { class: "m" }, meta) : null, h("br"), visBadge(d), " ", expiryBadge(d)));
+}
+
 function docRow(d) {
   if (d.locked) {
     const st = d.request?.status === "pending" ? "Demande envoyée" : d.request?.status === "refused" ? "Demande refusée" : "Demander l'accès";
@@ -586,7 +612,7 @@ function docRow(d) {
       h("span", {}, h("b", {}, d.title), h("span", { class: "m" }, [d.folder_name, d.person_name, d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ")), h("br"),
         h("span", { class: "badge b-private" }, "🔒 ", st)));
   }
-  const meta = [d.person_name, d.year, !d.mine && d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ");
+  const meta = [d.person_name, docDate(d.year), !d.mine && d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ");
   return h("a", { class: "doc", href: `#/document/${d.id}` },
     h("span", { class: "ic" }, "PDF"),
     h("span", {}, h("b", {}, d.title), h("span", { class: "m" }, [d.folder_name, meta].filter(Boolean).join(" · ")), h("br"), visBadge(d), " ", expiryBadge(d)));
@@ -618,7 +644,14 @@ export async function viewDocuments() {
         h("div", { class: "hint" }, "Les documents sont rangés automatiquement. Vous ne voyez que ceux qui vous sont partagés. Choisissez une génération pour ne voir que ses documents."));
     } else {
       const docs = await api.get(`/api/documents?scope=${state.docTab}&${gq}`);
-      box.replaceChildren(docs.length ? h("div", { class: "card" }, docs.map(docRow)) : h("div", { class: "empty" }, state.docTab === "mine" ? "Vous n'avez encore ajouté aucun document." : "Personne ne vous a encore partagé de document."));
+      if (!docs.length) { box.replaceChildren(h("div", { class: "empty" }, state.docTab === "mine" ? "Vous n'avez encore ajouté aucun document." : "Personne ne vous a encore partagé de document.")); return; }
+      // D'abord les dossiers (ex. « Quittances de loyer · 12 »), puis les documents dedans, du plus récent au plus ancien.
+      const byFolder = new Map();
+      for (const d of docs) { if (!byFolder.has(d.folder_id)) byFolder.set(d.folder_id, []); byFolder.get(d.folder_id).push(d); }
+      box.replaceChildren(h("div", { class: "card" }, [...byFolder.entries()].map(([fid, ds], i) =>
+        h("a", { class: "frow", href: `#/dossier/${fid}/${state.docTab}` }, folderIcon(i + 2),
+          h("span", {}, h("b", {}, ds[0].folder_name), h("small", {}, [ds[0].parent_folder_name, `dernier : ${docDate(ds[0].year) || frDate(ds[0].created_at.slice(0, 10))}`].filter(Boolean).join(" · "))),
+          h("em", {}, ds.length)))));
     }
   }
   await render();
@@ -629,26 +662,27 @@ export async function viewDocuments() {
   return [reviewCard, tabs, gens, search, box];
 }
 
-export async function viewFolder(id) {
+export async function viewFolder(id, scope = "") {
   if (!state.groups) state.groups = await api.get("/api/groups").catch(() => null);
   const gq = state.generation == null ? "" : `&generation=${state.generation}`;
   const data = await api.get(`/api/folders?${gq.slice(1)}`);
   const top = data.folders.find((f) => f.id === id) || data.folders.find((f) => f.children.some((c) => c.id === id));
   if (!top) return errBox("Dossier introuvable");
   const sub = top.id === id ? null : top.children.find((c) => c.id === id);
-  const docs = await api.get(`/api/documents?folder=${id}${gq}`);
+  const docs = await api.get(`/api/documents?folder=${id}${gq}${scope ? `&scope=${scope}` : ""}`);
   const people = [...new Set(docs.map((d) => d.person_id).filter(Boolean))];
   const list = h("div");
   const show = (pid) => {
     const ds = pid ? docs.filter((d) => d.person_id === pid) : docs;
-    list.replaceChildren(ds.length ? h("div", { class: "card" }, ds.map(docRow)) : h("div", { class: "empty" }, "Aucun document ici pour le moment."));
+    list.replaceChildren(...(ds.length ? datedList(ds).flat() : [h("div", { class: "empty" }, "Aucun document ici pour le moment.")]));
   };
   const chips = people.length > 1 ? h("div", { class: "chips" }, h("button", { class: "chip on", onclick: (e) => pick(e, null) }, "Tous"),
     people.map((pid) => h("button", { class: "chip", onclick: (e) => pick(e, pid) }, M(pid)?.first_name || "?"))) : null;
   function pick(e, pid) { chips.querySelectorAll(".chip").forEach((c) => c.classList.remove("on")); e.target.classList.add("on"); show(pid); }
   show(null);
   return [
-    h("div", { class: "crumb" }, h("a", { href: "#/documents" }, "Documents"), "›", sub ? [h("a", { href: `#/dossier/${top.id}` }, top.name), "›", h("span", {}, sub.name)] : h("span", {}, top.name)),
+    h("div", { class: "crumb" }, h("a", { href: "#/documents" }, scope === "mine" ? "Mes documents" : scope === "shared" ? "Partagés avec moi" : "Documents"), "›", sub ? [h("a", { href: `#/dossier/${top.id}` }, top.name), "›", h("span", {}, sub.name)] : h("span", {}, top.name)),
+    h("h2", { class: "foldertitle" }, (sub || top).name, h("small", {}, ` ${docs.filter((d) => !d.locked).length} document${docs.filter((d) => !d.locked).length > 1 ? "s" : ""}`)),
     !sub ? h("div", { class: "card" }, top.children.map((c, i) => h("a", { class: "frow", href: `#/dossier/${c.id}` }, folderIcon(i + 2), h("span", {}, h("b", {}, c.name)), h("em", {}, c.count)))) : null,
     !sub && docs.length ? h("h2", {}, "Tous les documents") : null,
     chips, list,
@@ -662,25 +696,41 @@ export async function viewDocument(id) {
   if (d.locked) return lockedDocView(d);
   const fileUrl = `/api/documents/${id}/file`;
   const fields = Object.values(d.fields || {});
+  const info = [
+    ["Date", docDate(d.year) || "—"],
+    ["Dossier", [d.parent_folder_name, d.folder_name].filter(Boolean).join(" › ")],
+    d.person_name ? ["Concerne", d.person_name] : null,
+    ["Type", d.doc_type_label],
+    ["Pages", String(d.pages)],
+    ["Ajouté", `le ${frDate(d.created_at.slice(0, 10))}${!d.mine && d.owner_name ? ` par ${d.owner_name}` : ""}`],
+    ...fields.map((f) => [f.label, f.value]),
+  ].filter(Boolean);
+  const share = navigator.share && d.mine ? h("button", { class: "btn sec", onclick: async () => {
+    try {
+      const blob = await api.get(fileUrl);
+      const file = new File([blob], `${d.title}.pdf`, { type: d.mime });
+      await navigator.share({ files: [file], title: d.title });
+    } catch { /* annulé */ }
+  } }, "Partager") : null;
   const out = [
-    h("div", { class: "crumb" }, h("a", { href: "#/documents" }, "Documents"), "›", h("span", {}, d.parent_folder_name), "›", h("a", { href: `#/dossier/${d.folder_id}` }, d.folder_name)),
-    h("h2", { style: "margin-top:4px" }, d.title),
-    h("div", { class: "muted small" }, [d.doc_type_label, d.person_name, `${d.pages} page${d.pages > 1 ? "s" : ""}`, `ajouté le ${frDate(d.created_at)}`, !d.mine ? `par ${d.owner_name}` : ""].filter(Boolean).join(" · ")),
-    visBadge(d),
+    h("div", { class: "crumb" }, h("a", { href: "#/documents" }, "Documents"), "›", h("a", { href: `#/dossier/${d.folder_id}` }, d.folder_name)),
+    h("div", { class: "dochead" }, dateTile(d), h("div", {}, h("h2", {}, d.title), h("div", {}, visBadge(d), " ", expiryBadge(d)))),
     (() => { const e = expiryInfo(d); return e ? h("div", { class: `expbox ${e.cls}` }, e.cls === "exp-red" ? "⛔ " : "⚠️ ", e.txt, ". Pensez à le renouveler.") : null; })(),
+    h("div", { class: "docactions" }, apiLink(fileUrl, { class: "btn" }, "Ouvrir en grand"), apiLink(fileUrl + "?download=1", { class: "btn sec" }, "Télécharger", d.title + (d.mime === "application/pdf" ? ".pdf" : ".jpg")), share,
+      d.mine ? h("a", { class: "btn sec", href: `#/modifier/${id}` }, "Modifier") : null),
+    h("div", { class: "docview" }, Array.from({ length: Math.min(d.pages, 30) }, (_, i) =>
+      h("figure", {}, apiImg(`/api/documents/${id}/page/${i + 1}`, { alt: `Page ${i + 1}`, loading: i ? "lazy" : "eager" }),
+        d.pages > 1 ? h("figcaption", {}, `Page ${i + 1} / ${d.pages}`) : null))),
+    h("div", { class: "card" }, h("h3", {}, "Informations"), h("dl", { class: "rel", style: "margin:0" }, info.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
     d.seen_by ? h("div", { class: "seen" }, `Visible par : ${d.seen_by.join(", ") || "personne d'autre"}`) : null,
-    h("div", { class: "pageimgs" }, Array.from({ length: Math.min(d.pages, 20) }, (_, i) =>
-      apiImg(`/api/documents/${id}/page/${i + 1}`, { alt: `Page ${i + 1}`, loading: "lazy" }))),
-    h("div", { class: "row" }, apiLink(fileUrl, { class: "btn" }, "Ouvrir"), apiLink(fileUrl + "?download=1", { class: "btn sec" }, "Télécharger", d.title + (d.mime === "application/pdf" ? ".pdf" : ".jpg"))),
-    fields.length ? h("div", { class: "card" }, h("h3", {}, "Informations"), h("dl", { class: "rel", style: "margin:0" }, fields.map((f) => [h("dt", {}, f.label), h("dd", {}, f.value)]))) : null,
   ];
-  if (d.granted_until !== undefined) out.splice(4, 0, h("div", { class: "seen" }, d.granted_until ? `Accès accordé jusqu'au ${frDate(d.granted_until)}` : "Accès accordé sans limite de durée"));
+  if (d.granted_until !== undefined) out.splice(3, 0, h("div", { class: "seen" }, d.granted_until ? `Accès accordé jusqu'au ${frDate(d.granted_until)}` : "Accès accordé sans limite de durée"));
   if (d.mine && d.pending_requests?.length) out.push(h("h2", {}, "Demandes en attente"), ...d.pending_requests.map((r) => requestCard(r)));
   if (d.mine && d.grants?.length) out.push(h("div", { class: "card" }, h("h3", {}, "Accès accordés à la demande"),
     d.grants.map((g) => h("div", { class: "set" }, h("span", {}, h("b", {}, g.name), " · ", g.until ? `jusqu'au ${frDate(g.until)}` : "sans limite"),
       h("button", { class: "linkbtn", onclick: async () => { if (!await ask(`Retirer l'accès de ${g.name} ?`)) return; await api.del(`/api/documents/${id}/grants/${g.member_id}`); toast("Accès retiré"); window.dispatchEvent(new HashChangeEvent("hashchange")); } }, "Retirer")))));
   if (d.mine) {
-    out.push(h("button", { class: "btn ghost", onclick: () => location.hash = `#/modifier/${id}` }, "Modifier ou changer qui le voit"));
+    out.push(h("button", { class: "btn ghost", onclick: () => location.hash = `#/modifier/${id}` }, "Modifier la date, le dossier ou qui le voit"));
     out.push(h("button", { class: "btn danger", onclick: async () => {
       if (!await ask("Supprimer définitivement ce document ?")) return;
       await api.del(`/api/documents/${id}`); toast("Document supprimé"); location.hash = "#/documents";
@@ -756,7 +806,24 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     fdata.folders.map((t) => h("optgroup", { label: t.name }, t.children.map((c) => h("option", { value: c.id, selected: c.id === values.folder_id }, c.name)))));
   const person = h("select", { class: `field ${warn.person_id ? "warn" : ""}`, id: "d-person" }, h("option", { value: "" }, "Personne en particulier"),
     state.members.slice().sort((a, b) => a.first_name.localeCompare(b.first_name)).map((m) => h("option", { value: m.id, selected: m.id === values.person_id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : ""))));
-  const year = h("input", { class: "field", id: "d-year", inputmode: "numeric", value: values.year || "", placeholder: "ex. 2013" });
+  // Date du document (facultative) : un jour, un mois (quittance, facture, fiche de paie) ou une année (bulletin).
+  const dv = values.year || "";
+  let dmode = /^\d{4}-\d{2}-\d{2}$/.test(dv) ? "day" : /^\d{4}-\d{2}$/.test(dv) ? "month" : "year";
+  const dIn = h("div");
+  const dateBox = h("div");
+  let year = { value: dv };
+  const renderDate = (keep) => {
+    const old = keep ? year.value : "";
+    const conv = (v) => dmode === "year" ? v.slice(0, 4) : dmode === "month" ? (v.length >= 7 ? v.slice(0, 7) : "") : (v.length === 10 ? v : "");
+    year = dmode === "day" ? h("input", { class: "field", id: "d-year", type: "date", value: conv(old) })
+      : dmode === "month" ? h("input", { class: "field", id: "d-year", type: "month", value: conv(old), placeholder: "AAAA-MM" })
+      : h("input", { class: "field", id: "d-year", inputmode: "numeric", maxlength: 4, value: conv(old), placeholder: "ex. 2013" });
+    dIn.replaceChildren(year);
+    dateBox.replaceChildren(...[["day", "Un jour"], ["month", "Un mois"], ["year", "Une année"]].map(([k, l]) =>
+      h("button", { type: "button", class: `chip ${dmode === k ? "on" : ""}`, onclick: () => { dmode = k; renderDate(true); } }, l)),
+      h("button", { type: "button", class: "chip", onclick: () => { year.value = ""; } }, "Effacer"));
+  };
+  renderDate(true);
   // Date d'expiration (carte d'identité, passeport…) : MemoDoc prévient avant qu'elle arrive.
   const hasExp = values.fields && values.fields.expiration;
   const expIn = hasExp ? null : h("input", { class: "field", id: "d-exp", type: "date" });
@@ -817,7 +884,8 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     h("label", { class: "lbl", for: "d-title" }, "Titre", tag(warn.title)), title,
     h("label", { class: "lbl", for: "d-folder" }, "Dossier", tag(warn.folder_id)), folder,
     h("label", { class: "lbl", for: "d-person" }, "Ce document concerne", tag(warn.person_id)), person,
-    h("label", { class: "lbl", for: "d-year" }, "Année"), year,
+    h("label", { class: "lbl", for: "d-year" }, "Date du document ", h("small", { class: "muted" }, "(facultatif : pour le retrouver plus vite)")),
+    h("div", { class: "wrapchips", style: "margin-bottom:6px" }, dateBox), dIn,
     expIn ? [h("label", { class: "lbl", for: "d-exp" }, "Date d'expiration (si le document en a une)"), expIn] : null,
     h("div", { class: "lbl", style: "margin-top:22px" }, "Qui peut voir ce document ?"), optsBox, customBox, hideBox,
     err, btn);
@@ -1467,7 +1535,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796090763")).default;
+  const qrcode = (await import("./qrcode.js?v=1796091636")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1567,7 +1635,7 @@ function photoPick(kind, title, hint, facing) {
   const o = { file: null };
   input.onchange = async () => {
     const f = input.files[0]; if (!f) return;
-    try { o.file = await fitJpeg(f, 1400); } catch { o.file = f; }
+    try { o.file = await fitJpeg(f, 2400); } catch { o.file = f; }
     prev.replaceChildren(h("img", { src: URL.createObjectURL(o.file), alt: title }));
     btn.textContent = "Changer";
   };
@@ -1956,4 +2024,15 @@ export async function viewReview() {
     } }, `Tout confirmer comme proposé (${todo.length})`),
     ...todo.map(card),
   ];
+}
+
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+/** « 2026-11 » -> « novembre 2026 », « 2026-11-04 » -> « 4 novembre 2026 », « 2013 » -> « 2013 ». */
+export function docDate(v, long = false) {
+  const m = (v || "").match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
+  if (!m) return v || "";
+  const [, y, mo, d] = m;
+  const txt = !mo ? y : d ? `${Number(d)} ${MOIS[Number(mo) - 1]} ${y}` : `${MOIS[Number(mo) - 1]} ${y}`;
+  return long ? `daté ${d ? "du" : mo ? "de" : "de"} ${txt}` : txt;
 }
