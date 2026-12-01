@@ -20,7 +20,7 @@ export function media(url) {
 let demoBackend = null;
 
 async function callDemo(method, url, body) {
-  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796158114");
+  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796158661");
   try { return await demoBackend.handle(method, url, body); }
   catch (e) {
     if (e.status === 401 && !url.startsWith("/api/login") && !url.startsWith("/api/me")) location.hash = "#/connexion";

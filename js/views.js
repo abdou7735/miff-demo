@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796158114";
-import { openScanner } from "./scanner.js?v=1796158114";
-import { drawTree, familyView } from "./tree.js?v=1796158114";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796158114";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796158114";
+import { api } from "./api.js?v=1796158661";
+import { openScanner } from "./scanner.js?v=1796158661";
+import { drawTree, familyView } from "./tree.js?v=1796158661";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796158661";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796158661";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -337,7 +337,7 @@ export async function viewTree() {
     h("button", { "aria-label": "Zoomer", onclick: () => zoomBtn(1.3) }, "+"),
     h("button", { "aria-label": "Voir tout l'arbre", onclick: () => centerOn(st.center, true) }, "◎"),
     h("button", { "aria-label": "Plein écran", onclick: full }, "⛶"));
-  box.append(tools);
+  box.append(tools, h("button", { class: "treeadd", "aria-label": "Ajouter un membre de la famille", onclick: () => addMemberSheet() }, h("span", {}, "+"), "Ajouter"));
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && box.classList.contains("full")) full(); });
   window.addEventListener("resize", () => { if (box.isConnected && svg) apply(); });
   window.addEventListener("hashchange", () => document.body.classList.remove("treefull"), { once: true });
@@ -378,7 +378,7 @@ export async function viewTree() {
     h("div", { class: "legend" }, h("span", {}, h("i", { class: "me" }), "Moi"), h("span", {}, h("i", { style: "background:#d6f0e0" }), h("i", { style: "background:#d6e7fa;margin-left:-4px" }), h("i", { style: "background:#fadbe5;margin-left:-4px" }), "Une couleur par famille"), h("span", {}, h("i", { class: "dead" }), "Décédé")),
     info, search, results,
     h("button", { class: "btn", onclick: () => birthSheet() }, "👶 Annoncer une naissance"),
-    h("button", { class: "btn sec", style: "margin-top:10px", onclick: () => editPerson(null, { sibling_of: me?.id }) }, "+ Ajouter un frère ou une sœur"),
+    h("button", { class: "btn sec", style: "margin-top:10px", onclick: () => addMemberSheet() }, "+ Ajouter un membre de la famille"),
   ];
 }
 
@@ -893,8 +893,9 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
 
 // ================================================================ Réglages
 
-export async function viewSettings() {
-  const me = state.me;
+// ================================================================ Visibilité par défaut (page à part)
+
+export async function viewVisibility() {
   const defaults = await api.get("/api/settings/defaults");
   state.groups = await api.get("/api/groups");
   await loadMembers();
@@ -908,6 +909,22 @@ export async function viewSettings() {
       await api.put("/api/settings/defaults", { values: { [sub.id]: e.target.value } }); toast("Enregistré");
     } }, opts.map(([v, l]) => h("option", { value: v, selected: v === sub.value }, l)));
   };
+  return [
+    h("h2", {}, "Visibilité par défaut, dossier par dossier"),
+    h("p", { class: "small muted", style: "margin:0" }, "C'est le choix proposé quand vous ajoutez un document. Vous pouvez toujours le changer au moment de l'envoi."),
+    ...defaults.map((t) => h("div", { class: "card" }, h("h3", {}, t.name), t.children.map((c) => h("div", { class: "set" }, h("span", {}, c.name), sel(c))))),
+    h("h2", {}, "Mes groupes"),
+    h("p", { class: "small muted", style: "margin:0" }, "Les groupes « frères et sœurs », « parents », « cousins »… sont calculés tout seuls à partir de l'arbre. Vous pouvez aussi créer les vôtres."),
+    h("div", { class: "card" }, state.groups.relations.map((g) => h("div", { class: "set" }, h("b", {}, g.name), h("span", { class: "small muted" }, g.member_ids.map((i) => M(i)?.first_name).join(", ")))),
+      state.groups.custom.map((g) => h("div", { class: "set" }, h("b", {}, g.name), h("span", { class: "small muted" }, g.member_ids.map((i) => M(i)?.first_name).join(", "), " ",
+        h("button", { class: "chip", onclick: async () => { if (await ask(`Supprimer le groupe « ${g.name} » ?`)) { await api.del(`/api/groups/${g.id}`); rerender(); } } }, "Supprimer"))))),
+    h("button", { class: "btn sec", onclick: newGroup }, "+ Créer un groupe"),
+  ];
+}
+
+export async function viewSettings() {
+  const me = state.me;
+  await loadMembers();
   const demoBlock = [];
   if (DEMO) {
     const users = await _a.get("/api/demo/users");
@@ -936,15 +953,8 @@ export async function viewSettings() {
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Relier ma boîte mail : la quittance de loyer, les factures, les fiches de paie… rangées toutes seules chaque mois.")),
     await whatsappCard(),
     installCard(),
-    h("h2", {}, "Visibilité par défaut, dossier par dossier"),
-    h("p", { class: "small muted", style: "margin:0" }, "C'est le choix proposé quand vous ajoutez un document. Vous pouvez toujours le changer au moment de l'envoi."),
-    ...defaults.map((t) => h("div", { class: "card" }, h("h3", {}, t.name), t.children.map((c) => h("div", { class: "set" }, h("span", {}, c.name), sel(c))))),
-    h("h2", {}, "Mes groupes"),
-    h("p", { class: "small muted", style: "margin:0" }, "Les groupes « frères et sœurs », « parents », « cousins »… sont calculés tout seuls à partir de l'arbre. Vous pouvez aussi créer les vôtres."),
-    h("div", { class: "card" }, state.groups.relations.map((g) => h("div", { class: "set" }, h("b", {}, g.name), h("span", { class: "small muted" }, g.member_ids.map((i) => M(i)?.first_name).join(", ")))),
-      state.groups.custom.map((g) => h("div", { class: "set" }, h("b", {}, g.name), h("span", { class: "small muted" }, g.member_ids.map((i) => M(i)?.first_name).join(", "), " ",
-        h("button", { class: "chip", onclick: async () => { if (await ask(`Supprimer le groupe « ${g.name} » ?`)) { await api.del(`/api/groups/${g.id}`); rerender(); } } }, "Supprimer"))))),
-    h("button", { class: "btn sec", onclick: newGroup }, "+ Créer un groupe"),
+    h("a", { class: "card autolink", href: "#/visibilite" }, h("h3", { style: "margin:0" }, "👁 Visibilité par défaut"),
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Qui voit mes documents, dossier par dossier. Et mes groupes (frères et sœurs, parents, cousins…).")),
   ];
   if (me.is_admin) {
     const accs = await api.get("/api/accounts");
@@ -1311,7 +1321,8 @@ export async function viewChat(key) {
   const names = data.members.map((i) => M(i)?.first_name).filter(Boolean);
   return [
     h("div", { class: "chathead" }, data.kind === "dm" ? av(M(data.members.find((i) => i !== state.me.member.id))) : h("span", { class: "av grp" }, data.kind === "family" ? "🏠" : "💬"),
-      h("div", {}, h("h2", {}, data.name), h("div", { class: "small muted" }, data.kind === "dm" ? "Conversation privée" : `${names.length} personnes`))),
+      h("div", { style: "flex:1" }, h("h2", {}, data.name), h("div", { class: "small muted" }, data.kind === "dm" ? "Conversation privée" : `${names.length} personnes`)),
+      data.kind === "family" ? h("button", { class: "chatadd", "aria-label": "Ajouter un membre à la famille", title: "Ajouter un membre à la famille", onclick: () => addMemberSheet() }, "+") : null),
     list,
     h("div", { class: "composer" },
       h("button", { class: "cbtn", "aria-label": "Envoyer une photo", onclick: () => img.click() }, "📷"),
@@ -1537,7 +1548,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796158114")).default;
+  const qrcode = (await import("./qrcode.js?v=1796158661")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1723,7 +1734,7 @@ async function joinRequestCards() {
 
 export function viewConnect() {
   const err = h("div");
-  const url = h("input", { class: "field", id: "srv", type: "url", inputmode: "url", autocapitalize: "none", placeholder: "ex. https://famille-said.fr", value: "https://" });
+  const url = h("input", { class: "field", id: "srv", type: "url", inputmode: "url", autocapitalize: "none", placeholder: "ex. https://famille-said.fr", value: window.MEMODOC_SERVER || "https://" });
   return h("form", { class: "login", onsubmit: async (e) => {
     e.preventDefault(); err.replaceChildren();
     let v = url.value.trim().replace(/\/+$/, "");
@@ -2043,4 +2054,104 @@ export function docDate(v, long = false) {
   const [, y, mo, d] = m;
   const txt = !mo ? y : d ? `${Number(d)} ${MOIS[Number(mo) - 1]} ${y}` : `${MOIS[Number(mo) - 1]} ${y}`;
   return long ? `daté ${d ? "du" : mo ? "de" : "de"} ${txt}` : txt;
+}
+
+// ================================================================ Bouton « + » : ajouter un membre de la famille
+// 1. Le lien (parent, frère ou sœur, enfant, conjoint)  2. Comment : je crée sa fiche / je lui envoie le lien / il a déjà son compte.
+export async function addMemberSheet(toId) {
+  await loadMembers();
+  const me = state.me;
+  const admin = !!me.is_admin;
+  let to = toId || me.member.id;
+  const RELS = [["parent", "👴 Un parent", "Père ou mère"], ["sibling", "🧑‍🤝‍🧑 Un frère ou une sœur", ""], ["child", "👶 Un enfant", "Fils ou fille"], ["spouse", "💍 Un conjoint", "Mari ou femme"]];
+  const allowed = (r) => admin || (to === me.member.id && (r === "child" || r === "spouse"));
+  const body = h("div");
+  const close = sheet(body);
+  const put = (...xs) => body.replaceChildren(...xs.flat(9).filter((x) => x != null && x !== false));
+  const nameOf = (id) => (id === me.member.id ? "moi" : M(id)?.first_name || "?");
+  const relWord = { parent: "un parent", sibling: "un frère ou une sœur", child: "un enfant", spouse: "un conjoint" };
+
+  const step1 = () => {
+    const whoSel = admin ? h("select", { class: "field", "aria-label": "À côté de qui", onchange: (e) => { to = Number(e.target.value); step1(); } },
+      [...state.members].filter((m) => !m.deceased || m.id === to).sort((a, b) => (a.id === me.member.id ? -1 : b.id === me.member.id ? 1 : a.first_name.localeCompare(b.first_name)))
+        .map((m) => h("option", { value: m.id, selected: m.id === to }, m.id === me.member.id ? `Moi (${m.first_name})` : fullName(m)))) : null;
+    put(
+      h("h2", {}, "Ajouter un membre de la famille"),
+      admin ? [h("label", { class: "lbl" }, "C'est de la famille de…"), whoSel] : null,
+      h("div", { class: "lbl" }, to === me.member.id ? "Cette personne est mon / ma…" : `Cette personne est, pour ${nameOf(to)}…`),
+      h("div", { class: "choices" }, RELS.filter(([r]) => allowed(r)).map(([r, l, d]) =>
+        h("button", { class: "choice", onclick: () => step2(r) }, h("b", {}, l), d ? h("small", { class: "muted" }, d) : null))),
+      admin ? null : h("p", { class: "small muted" }, "Pour ajouter un parent, un frère ou une sœur, envoyez-leur le lien : un chef de famille acceptera leur demande."),
+      admin ? null : h("button", { class: "btn sec", onclick: () => sendLink() }, "🔗 Envoyer le lien pour rejoindre la famille"),
+      h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
+  };
+
+  const step2 = (rel) => {
+    put(
+      h("button", { class: "linkbtn", onclick: step1 }, "← Retour"),
+      h("h2", {}, `Ajouter ${relWord[rel]}${to === me.member.id ? "" : ` de ${nameOf(to)}`}`),
+      h("div", { class: "choices" },
+        h("button", { class: "choice", onclick: () => { close(); create(rel); } }, h("b", {}, "✏️ Je crée sa fiche moi-même"),
+          h("small", { class: "muted" }, "Prénom, nom, date de naissance… Pour un enfant, une personne décédée, ou quelqu'un qui n'a pas de téléphone.")),
+        h("button", { class: "choice", onclick: () => sendLink() }, h("b", {}, "🔗 Je lui envoie le lien"),
+          h("small", { class: "muted" }, "Elle crée son profil elle-même, puis un chef de famille accepte.")),
+        h("button", { class: "choice", onclick: () => byUsername(rel) }, h("b", {}, "👤 Elle a déjà son profil"),
+          h("small", { class: "muted" }, "Je l'ajoute tout de suite avec son identifiant."))),
+      h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
+  };
+
+  const create = (rel) => {
+    const p = M(to);
+    if (rel === "parent") editPerson(null, { parent_of: to });
+    else if (rel === "sibling") editPerson(null, { sibling_of: to });
+    else if (rel === "spouse") editPerson(null, { spouse_of: to });
+    else editPerson(null, childDefaults(p));
+  };
+
+  const sendLink = async () => {
+    let c;
+    try { c = await api.get("/api/join-link"); } catch (x) { return toast(x.message); }
+    if (!c.enabled) {
+      put(h("h2", {}, "Lien pour rejoindre la famille"),
+        h("p", {}, admin ? "Le lien est désactivé." : "Le lien est désactivé pour l'instant. Demandez à un chef de famille de l'activer dans ses réglages."),
+        admin ? h("button", { class: "btn", onclick: async () => { await api.put("/api/join-code", { enabled: true }); sendLink(); } }, "Activer le lien") : null,
+        h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
+      return;
+    }
+    const link = appLink(`#/rejoindre/${c.code}`);
+    const text = `Rejoins la famille sur MemoDoc ! Ouvre ce lien pour créer ton profil : ${link}`;
+    const copy = async () => { try { await navigator.clipboard.writeText(link); toast("Lien copié"); } catch { toast("Appuyez longuement sur le lien pour le copier"); } };
+    put(
+      h("button", { class: "linkbtn", onclick: step1 }, "← Retour"),
+      h("h2", {}, "🔗 Envoyer le lien"),
+      h("p", { class: "small muted", style: "margin-top:0" }, "La personne ouvre le lien, crée son profil et dit qui elle est. Un chef de famille accepte, puis elle apparaît dans l'arbre."),
+      h("a", { class: "joinlink", href: link, onclick: (e) => { e.preventDefault(); copy(); } }, link),
+      navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer le lien") : null,
+      h("a", { class: navigator.share ? "btn sec" : "btn", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"),
+      h("button", { class: "btn sec", onclick: copy }, "Copier le lien"),
+      h("p", { class: "small muted" }, "Code famille, à taper dans l'appli : ", h("b", {}, c.code)),
+      h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
+  };
+
+  const byUsername = (rel) => {
+    const u = h("input", { class: "field", id: "lk-user", required: true, autocapitalize: "none", autocomplete: "off", placeholder: "ex. soifia" });
+    const err = h("div");
+    const btn = h("button", { class: "btn", type: "submit" }, "Ajouter dans l'arbre");
+    put(h("form", { onsubmit: async (e) => {
+      e.preventDefault(); err.replaceChildren(); btn.disabled = true;
+      try {
+        const r = await api.post("/api/family/link", { username: u.value, relation: rel, to });
+        close(); toast(`${r.first_name} est dans l'arbre`);
+        location.hash = `#/personne/${r.member_id}`;
+      } catch (x) { err.replaceChildren(errBox(x)); btn.disabled = false; }
+    } },
+      h("button", { class: "linkbtn", type: "button", onclick: () => step2(rel) }, "← Retour"),
+      h("h2", {}, "Elle a déjà son profil"),
+      h("p", { class: "small muted", style: "margin-top:0" }, "Demandez-lui son identifiant (celui qu'elle tape pour se connecter). Si elle a demandé à rejoindre la famille avec le lien, sa demande est acceptée en même temps."),
+      h("label", { class: "lbl", for: "lk-user" }, "Son identifiant"), u, err, btn,
+      h("button", { class: "btn ghost", type: "button", onclick: () => close() }, "Annuler")));
+    setTimeout(() => u.focus(), 200);
+  };
+
+  step1();
 }

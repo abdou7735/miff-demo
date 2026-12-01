@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796158114";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796158114";
-import { makeSeedPages, SEED } from "./seed.js?v=1796158114";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796158661";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796158661";
+import { makeSeedPages, SEED } from "./seed.js?v=1796158661";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -673,6 +673,22 @@ export async function handle(method, url, body) {
     const out = { member_id: nm.id, first_name: nm.first_name, last_name: nm.last_name, label, deceased: nm.deceased, child: nm.child };
     if (body.account && !body.deceased && !nm.child) Object.assign(out, demoAccount(nm));
     save(); return out;
+  }
+  if (path === "/api/join-link") return { enabled: db.join.enabled, code: db.join.enabled ? db.join.code : "" };
+  if (path === "/api/family/link" && method === "POST") {
+    const to = Number(body.to) || user.member_id;
+    if (!user.is_admin && (to !== user.member_id || !["spouse", "child"].includes(body.relation))) fail(403, "Vous pouvez ajouter votre conjoint(e) et vos enfants. Pour les autres, demandez à un chef de famille.");
+    const un = String(body.username || "").trim().replace(/^@/, "").toLowerCase();
+    const u = db.users.find((x) => x.username.toLowerCase() === un);
+    if (!u) fail(404, "Aucun compte avec cet identifiant. Vérifiez l'orthographe, ou envoyez-lui le lien pour rejoindre la famille.");
+    const p = db.members.find((x) => x.id === u.member_id), t = db.members.find((x) => x.id === to);
+    if (!p || !t || p.id === t.id) fail(400, "C'est la même personne.");
+    if (body.relation === "spouse") { if (!db.unions.some((x) => (x.a_id === to && x.b_id === p.id) || (x.b_id === to && x.a_id === p.id))) db.unions.push({ id: nextId("unions"), a_id: to, b_id: p.id }); }
+    else if (body.relation === "parent") { const col = p.sex === "F" ? "mother_id" : "father_id"; if (t[col] && t[col] !== p.id) fail(400, `${t.first_name} a déjà ${col === "mother_id" ? "une mère" : "un père"} dans l'arbre.`); t[col] = p.id; }
+    else if (body.relation === "child") { if (t.sex === "F") p.mother_id = t.id; else p.father_id = t.id; }
+    else if (body.relation === "sibling") { p.father_id = t.father_id; p.mother_id = t.mother_id; }
+    else fail(400, "Lien de parenté inconnu.");
+    save(); return { ok: true, member_id: p.id, first_name: p.first_name, accepted: false };
   }
   if (R(/^\/api\/family\/(\d+)\/account$/) && method === "POST") {
     if (!user.is_admin) fail(403, "Réservé au chef de famille.");
