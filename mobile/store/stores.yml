@@ -2,7 +2,8 @@
 #  - Android : un fichier .aab signé, à envoyer sur Google Play (publié dans « Releases »).
 #  - iPhone : construit sur un Mac de GitHub et envoyé directement dans App Store Connect (TestFlight).
 # Secrets GitHub nécessaires :
-#   Android : MEMODOC_KEYSTORE_B64, MEMODOC_KEYSTORE_PASSWORD
+#   Android : MEMODOC_KEYSTORE_PASSWORD (un long mot de passe inventé). La clé est créée au premier passage,
+#             puis gardée chiffrée avec ce mot de passe dans mobile/store/upload.jks.enc.
 #   iPhone  : APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (contenu du fichier .p8)
 name: Applis pour les stores
 on:
@@ -18,7 +19,7 @@ jobs:
   android:
     runs-on: ubuntu-latest
     env:
-      HAS_KEY: ${{ secrets.MEMODOC_KEYSTORE_B64 != '' }}
+      HAS_KEY: ${{ secrets.MEMODOC_KEYSTORE_PASSWORD != '' }}
     defaults:
       run:
         working-directory: mobile
@@ -30,9 +31,22 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
       - run: node prepare-web.mjs && npx cap sync android
-      - name: Clé de signature
+      - name: Clé de signature (créée la première fois, puis gardée chiffrée)
         if: env.HAS_KEY == 'true'
-        run: echo "${{ secrets.MEMODOC_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks" && echo "MEMODOC_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+        env:
+          PW: ${{ secrets.MEMODOC_KEYSTORE_PASSWORD }}
+        run: |
+          K="$RUNNER_TEMP/upload.jks"
+          if [ ! -f store/upload.jks.enc ]; then
+            keytool -genkeypair -keystore "$K" -alias memodoc -keyalg RSA -keysize 4096 -validity 10000 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=MemoDoc, O=MemoDoc, C=FR"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$K" -out store/upload.jks.enc -pass env:PW
+            git config user.name "MemoDoc (construction)"; git config user.email "actions@users.noreply.github.com"
+            git add store/upload.jks.enc && git commit -m "Clé d'envoi Google Play (chiffrée)" && git push
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in store/upload.jks.enc -out "$K" -pass env:PW
+          fi
+          echo "MEMODOC_KEYSTORE=$K" >> "$GITHUB_ENV"
       - name: Construire le .aab
         env:
           MEMODOC_KEYSTORE_PASSWORD: ${{ secrets.MEMODOC_KEYSTORE_PASSWORD }}
