@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1796083832";
+import { api, DEMO, media } from "./api.js?v=1796085169";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -91,7 +91,7 @@ export function folderIcon(i) {
 
 export const VIS_LABEL = { private: "Privé", family: "Toute la famille", custom: "Certaines personnes" };
 
-// Image ou fichier servi par le serveur Miff (dans la démo : par le navigateur lui-même).
+// Image ou fichier servi par le serveur MemoDoc (dans la démo : par le navigateur lui-même).
 export function apiImg(url, attrs = {}) {
   if (!DEMO) return h("img", { ...attrs, src: media(url) });
   const img = h("img", attrs);

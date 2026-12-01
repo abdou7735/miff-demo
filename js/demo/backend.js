@@ -1,8 +1,8 @@
-// Version de démonstration : le « serveur » Miff tourne dans le navigateur.
+// Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796083832";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796083832";
-import { makeSeedPages, SEED } from "./seed.js?v=1796083832";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796085169";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796085169";
+import { makeSeedPages, SEED } from "./seed.js?v=1796085169";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -41,7 +41,7 @@ async function fakeMailDoc(title, from) {
   g.font = "bold 30px sans-serif"; g.fillText((from || "Expéditeur").toUpperCase(), 70, 110);
   g.font = "bold 46px sans-serif"; g.fillText(title.toUpperCase(), 70, 260);
   g.font = "26px sans-serif";
-  ["Document reçu par mail et rangé automatiquement par Miff.", "Exemple de démonstration.", "", `Date : ${new Date().toLocaleDateString("fr-FR")}`].forEach((l, i) => g.fillText(l, 70, 360 + i * 46));
+  ["Document reçu par mail et rangé automatiquement par MemoDoc.", "Exemple de démonstration.", "", `Date : ${new Date().toLocaleDateString("fr-FR")}`].forEach((l, i) => g.fillText(l, 70, 360 + i * 46));
   return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
 }
 
@@ -543,7 +543,7 @@ export async function handle(method, url, body) {
     if (user.twofa?.enabled) fail(400, "La double sécurité est déjà activée.");
     const bytes = crypto.getRandomValues(new Uint8Array(20)); const secret = b32enc(bytes);
     user.twofa = { secret, enabled: false, backup: [], last: 0 }; save();
-    return { secret: secret.match(/.{1,4}/g).join(" "), uri: `otpauth://totp/Miff:${user.username}?secret=${secret}&issuer=Miff&digits=6&period=30` };
+    return { secret: secret.match(/.{1,4}/g).join(" "), uri: `otpauth://totp/MemoDoc:${user.username}?secret=${secret}&issuer=MemoDoc&digits=6&period=30` };
   }
   if (path === "/api/2fa/enable") {
     if (!user.twofa || user.twofa.enabled) fail(400, "Recommencez l'activation.");

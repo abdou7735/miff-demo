@@ -291,7 +291,7 @@ body{overflow-x:hidden}
   main { padding: 24px 32px 48px; }
   .tabs { top: 0; bottom: 0; left: 0; right: auto; transform: none; width: 232px; max-width: none; display: flex; flex-direction: column; gap: 4px;
     padding: 18px 14px; border-top: 0; border-right: 1px solid var(--line); background: var(--surf); backdrop-filter: none; }
-  .tabs::before { content: "Miff"; font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--green); padding: 4px 14px 18px; }
+  .tabs::before { content: "MemoDoc"; font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--green); padding: 4px 14px 18px; }
   .tabs a { display: flex; align-items: center; gap: 12px; justify-items: start; font-size: 15px; font-weight: 600; padding: 10px 14px; min-height: 46px; border-radius: 12px; }
   .tabs a:hover { background: var(--greenT); }
   .tabs a.on { background: var(--bg); box-shadow: 0 0 0 1px var(--line); }

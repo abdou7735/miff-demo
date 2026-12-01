@@ -1,6 +1,6 @@
 {
-  "name": "Miff – notre famille",
-  "short_name": "Miff",
+  "name": "MemoDoc – ta famille sur une appli",
+  "short_name": "MemoDoc",
   "description": "L'arbre et les documents de la famille, sur le NAS de la maison.",
   "lang": "fr",
   "start_url": "./",
