@@ -379,3 +379,5 @@ a.card.autolink{display:block;color:inherit;text-decoration:none;border:1px soli
 .backupcodes code{font:600 17px ui-monospace,Menlo,monospace;text-align:center;padding:8px;border-radius:10px;background:var(--surf);letter-spacing:.05em}
 
 .login .tagline { margin: -6px 0 14px; font-size: 18px; font-weight: 700; color: var(--green); }
+.acctnew{display:flex;flex-direction:column;gap:4px;flex:1 1 100%}
+.codeline{line-height:1.4}

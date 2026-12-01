@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796088552";
-import { openScanner } from "./scanner.js?v=1796088552";
-import { drawTree, familyView } from "./tree.js?v=1796088552";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796088552";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796088552";
+import { api } from "./api.js?v=1796089522";
+import { openScanner } from "./scanner.js?v=1796089522";
+import { drawTree, familyView } from "./tree.js?v=1796089522";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796089522";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796089522";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -133,13 +133,18 @@ export function viewLogin() {
   const u = h("input", { class: "field", autocomplete: "username", autocapitalize: "none", id: "u" });
   const p = h("input", { class: "field", type: "password", autocomplete: "current-password", id: "p" });
   const code = h("input", { class: "field", id: "otp", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "123 456" });
-  const codeBox = h("div", { hidden: true }, h("label", { class: "lbl", for: "otp" }, "Code de l'appli d'authentification"), code,
-    h("p", { class: "small muted", style: "margin:4px 0 0" }, "Téléphone perdu ? Tapez un code de secours, ou demandez à un autre chef de famille de débloquer votre compte."));
+  const codeLbl = h("label", { class: "lbl", for: "otp" }, "Code de l'appli d'authentification");
+  const codeHelp = h("p", { class: "small muted", style: "margin:4px 0 0" }, "Téléphone perdu ? Tapez un code de secours, ou demandez à un autre chef de famille de débloquer votre compte.");
+  const codeBox = h("div", { hidden: true }, codeLbl, code, codeHelp);
   const go = async (e) => {
     e.preventDefault(); err.replaceChildren();
     try { await api.post("/api/login", { username: u.value, password: p.value, code: code.value }); location.hash = "#/arbre"; location.reload(); }
     catch (x) {
-      if (x.status === 428) { codeBox.hidden = false; code.focus(); err.replaceChildren(h("div", { class: "hint" }, x.message)); return; }
+      if (x.status === 428) {
+        const first = /Première connexion/.test(x.message);
+        codeLbl.textContent = first ? "Code de sécurité (donné par votre chef de famille)" : "Code de l'appli d'authentification";
+        codeHelp.hidden = first;
+        codeBox.hidden = false; code.focus(); err.replaceChildren(h("div", { class: "hint" }, x.message)); return; }
       err.replaceChildren(errBox(x));
       if (x.status === 403) {
         const st = await api.post("/api/join-status", { username: u.value, password: p.value }).catch(() => null);
@@ -408,14 +413,24 @@ export async function viewPerson(id) {
     h("button", { class: "btn sec", onclick: () => editPerson(null, { parent_of: p.id }) }, "+ Parent"),
     h("button", { class: "btn sec", onclick: () => editPerson(null, { spouse_of: p.id }) }, "+ Conjoint"),
     h("button", { class: "btn sec", onclick: () => editPerson(null, childDefaults(p)) }, "+ Enfant")));
-  if (state.me.is_admin && !p.has_account) actions.push(h("button", { class: "btn", onclick: () => inviteSheet(p) }, `Inviter ${p.first_name} sur MemoDoc`));
+  if (state.me.is_admin && !p.has_account && p.child) actions.push(h("button", { class: "btn", onclick: async () => {
+    if (!await ask(`${p.first_name} est assez grand pour avoir son compte ? Sa fiche deviendra la sienne.`)) return;
+    try {
+      const r = await api.post(`/api/family/${p.id}/account`, {});
+      const text = `Bienvenue sur MemoDoc ! Adresse : ${location.origin}/ · Identifiant : ${r.username} · Mot de passe provisoire : ${r.password}. Je te donne le code de sécurité à part.`;
+      const btn = navigator.share ? h("button", { class: "chip", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer")
+        : h("button", { class: "chip", onclick: async () => { await navigator.clipboard?.writeText(text); toast("Copié"); } }, "Copier");
+      sheet(h("div", {}, h("h2", {}, `Le compte de ${p.first_name}`), accountBox(r, btn)));
+    } catch (e) { toast(e.message); }
+  } }, `Créer le compte de ${p.first_name} (il a grandi)`));
+  else if (state.me.is_admin && !p.has_account && !p.deceased) actions.push(h("button", { class: "btn", onclick: () => inviteSheet(p) }, `Inviter ${p.first_name} sur MemoDoc`));
   if (state.me.is_admin && !p.has_account) actions.push(h("button", { class: "btn danger", onclick: async () => {
     if (!await ask(`Retirer ${p.first_name} de l'arbre ?`)) return;
     try { await api.del(`/api/members/${p.id}`); toast("Personne retirée"); location.hash = "#/arbre"; } catch (e) { toast(e.message); }
   } }, "Retirer de l'arbre"));
   return [
     h("div", { class: "prof" }, p.can_edit ? h("button", { class: "avbtn", "aria-label": "Changer la photo", onclick: () => photoSheet(p) }, av(p, "big"), h("span", { class: "avedit" }, "📷")) : av(p, "big"), h("div", {}, h("h2", {}, fullName(p)),
-      h("div", { class: "muted" }, [p.relation, years(p), p.has_account ? "a un compte" : "pas encore de compte"].filter(Boolean).join(" · ")))),
+      h("div", { class: "muted" }, [p.relation, years(p), p.has_account ? "a un compte" : p.child ? "enfant · fiche gérée par la famille proche" : p.deceased ? null : "pas encore de compte"].filter(Boolean).join(" · ")))),
     infos.length ? h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" }, infos)) : null,
     p.notes ? h("div", { class: "hint" }, p.notes, lock("notes")) : null,
     !p.can_edit && p.hidden_count ? h("p", { class: "muted small" }, `🔒 ${p.first_name} garde ${p.hidden_count > 1 ? p.hidden_count + " infos" : "une info"} pour ${p.sex === "F" ? "elle" : "lui"}.`) : null,
@@ -488,6 +503,7 @@ function editPerson(p, preset = {}) {
     const body = {
       first_name: f.first_name.value, last_name: f.last_name.value, birth_name: f.birth_name.value, sex: f.sex.value,
       birth_date: f.birth_date.value, birth_place: f.birth_place.value, death_date: f.death_date.value, deceased: f.deceased.checked,
+      child: f.child ? f.child.checked && !f.deceased.checked : undefined,
       notes: f.notes.value, phone: f.phone.value, email: f.email.value, city: f.city.value, job: f.job.value,
       father_id: showParents ? (Number(f.father_id.value) || null) : p.father_id,
       mother_id: showParents ? (Number(f.mother_id.value) || null) : p.mother_id,
@@ -507,6 +523,8 @@ function editPerson(p, preset = {}) {
     field("city", "Ville où il ou elle habite"), field("job", "Métier"),
     field("phone", "Téléphone", { type: "tel" }), field("email", "E-mail", { type: "email" }),
     showParents ? [h("label", { class: "lbl", for: "e-father_id" }, "Père"), peopleSelect("father_id", "M"), h("label", { class: "lbl", for: "e-mother_id" }, "Mère"), peopleSelect("mother_id", "F")] : null,
+    p.has_account ? null : h("label", { class: "lbl" }, (f.child = h("input", { type: "checkbox", checked: !!p.child })),
+      "Enfant, trop jeune pour un compte ", h("small", { class: "muted" }, "(fiche et papiers gérés par votre génération et celle de vos parents)")),
     h("label", { class: "lbl" }, (f.deceased = h("input", { type: "checkbox", checked: !!p.deceased })), "Décédé(e)"),
     field("death_date", "Date de décès", { type: "date" }),
     h("label", { class: "lbl", for: "e-notes" }, "Notes, souvenirs"), (f.notes = h("textarea", { class: "field", id: "e-notes" }, p.notes || "")),
@@ -1439,7 +1457,7 @@ export async function viewStorage() {
 export const appLink = (hash) => location.href.split("#")[0] + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796088552")).default;
+  const qrcode = (await import("./qrcode.js?v=1796089522")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1808,6 +1826,14 @@ function importBox() {
 
 const QUICK_REL = [["father", "Père"], ["mother", "Mère"], ["brother", "Frère"], ["sister", "Sœur"], ["son", "Fils"], ["daughter", "Fille"], ["husband", "Époux"], ["wife", "Épouse"]];
 
+/** Identifiants d'un compte provisoire : le message à envoyer, et le code de sécurité à donner autrement. */
+export function accountBox(r, shareBtn) {
+  return h("div", { class: "acctnew" },
+    h("span", { class: "row acctctl" }, h("small", {}, "Identifiant ", h("b", {}, r.username), " · Mot de passe ", h("b", { style: "user-select:all" }, r.password)), shareBtn),
+    h("small", { class: "codeline" }, "🔒 Code de sécurité ", h("b", { style: "user-select:all;letter-spacing:2px" }, r.code),
+      h("span", { class: "muted" }, " · à donner autrement (appel, de vive voix). Il sera demandé à sa première connexion : si quelqu'un d'autre lit le message, il ne peut pas entrer.")));
+}
+
 export async function viewAddFamily() {
   if (!state.me.is_admin) return h("p", {}, "Réservé au chef de famille.");
   await loadMembers();
@@ -1816,30 +1842,41 @@ export async function viewAddFamily() {
   const rel = h("select", { class: "field", "aria-label": "Lien de parenté" }, QUICK_REL.map(([v, l]) => h("option", { value: v }, l)));
   const first = h("input", { class: "field", placeholder: "Prénom", "aria-label": "Prénom", required: true });
   const last = h("input", { class: "field", placeholder: "Nom", "aria-label": "Nom", value: me.last_name || "" });
-  const dead = h("input", { type: "checkbox" });
+  const kind = h("select", { class: "field", "aria-label": "Cette personne est" },
+    h("option", { value: "adult" }, "Un adulte (ou assez grand pour son compte)"),
+    h("option", { value: "child" }, "Un enfant, trop jeune pour un compte"),
+    h("option", { value: "dead" }, "Une personne décédée"));
   const acc = h("input", { type: "checkbox", checked: true });
-  const accRow = h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Lui créer un compte"), h("small", { class: "muted" }, "Un identifiant et un mot de passe provisoire, à lui donner. Il pourra tout modifier ensuite.")), acc);
-  dead.onchange = () => { accRow.hidden = dead.checked; };
+  const accRow = h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Lui créer un compte"), h("small", { class: "muted" }, "Un identifiant, un mot de passe provisoire et un code de sécurité. Il pourra tout modifier ensuite.")), acc);
+  const KIND_HINT = {
+    adult: "",
+    child: "Pas de compte. Sa fiche et ses papiers sont visibles et modifiables par votre génération et celle de vos parents (par ex. pour l'hôpital). Quand il sera grand, vous lui créerez son compte depuis sa fiche.",
+    dead: "Pas de compte. Sa fiche et ses papiers sont visibles par toute la famille.",
+  };
+  const kindHint = h("p", { class: "small muted", style: "margin:4px 0 0" });
+  kind.onchange = () => { accRow.hidden = kind.value !== "adult"; kindHint.textContent = KIND_HINT[kind.value]; kindHint.hidden = !KIND_HINT[kind.value]; };
+  kind.onchange();
   const err = h("div");
   const share = (r) => {
-    const text = `Bienvenue sur MemoDoc, l'appli de la famille ! Adresse : ${location.origin}/ · Identifiant : ${r.username} · Mot de passe provisoire : ${r.password} (à changer dans Réglages).`;
+    const text = `Bienvenue sur MemoDoc, l'appli de la famille ! Adresse : ${location.origin}/ · Identifiant : ${r.username} · Mot de passe provisoire : ${r.password} (à changer dans Réglages). Je te donne le code de sécurité à part.`;
     return navigator.share ? h("button", { class: "chip", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer")
       : h("button", { class: "chip", onclick: async () => { await navigator.clipboard?.writeText(text); toast("Copié"); } }, "Copier");
   };
   const form = h("form", { class: "card", onsubmit: async (e) => {
     e.preventDefault(); err.replaceChildren();
     try {
-      const r = await api.post("/api/family/quick", { relation: rel.value, first_name: first.value, last_name: last.value, deceased: dead.checked, account: acc.checked && !dead.checked });
+      const r = await api.post("/api/family/quick", { relation: rel.value, first_name: first.value, last_name: last.value,
+        deceased: kind.value === "dead", child: kind.value === "child", account: acc.checked && kind.value === "adult" });
       done.hidden = false;
-      done.append(h("div", { class: "set acct" }, h("span", {}, h("b", {}, `${r.first_name} ${r.last_name}`.trim()), " ", h("small", { class: "muted" }, `· ${r.label}${r.deceased ? " · décédé(e)" : ""}`)),
-        r.username ? h("span", { class: "row acctctl" }, h("small", {}, "Identifiant ", h("b", {}, r.username), " · Mot de passe ", h("b", { style: "user-select:all" }, r.password)), share(r)) : h("small", { class: "muted" }, "sans compte")));
-      first.value = ""; dead.checked = false; accRow.hidden = false; first.focus(); toast("Ajouté");
+      done.append(h("div", { class: "set acct" }, h("span", {}, h("b", {}, `${r.first_name} ${r.last_name}`.trim()), " ", h("small", { class: "muted" }, `· ${r.label}${r.deceased ? " · décédé(e)" : ""}${r.child ? " · enfant" : ""}`)),
+        r.username ? accountBox(r, share(r)) : h("small", { class: "muted" }, "sans compte")));
+      first.value = ""; kind.value = "adult"; kind.onchange(); first.focus(); toast("Ajouté");
     } catch (x) { err.replaceChildren(errBox(x)); }
   } },
     h("h3", {}, "⚡ Ajout rapide"),
     h("p", { class: "small muted", style: "margin:0 0 8px" }, "Juste le lien, le prénom et le nom. Chacun complétera ensuite sa fiche (date de naissance, photo…) en se connectant."),
     h("label", { class: "lbl" }, "C'est mon / ma"), rel, h("label", { class: "lbl" }, "Prénom"), first, h("label", { class: "lbl" }, "Nom"), last,
-    h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Personne décédée"), h("small", { class: "muted" }, "Sa fiche est dans l'arbre, sans compte.")), dead),
+    h("label", { class: "lbl" }, "Cette personne est"), kind, kindHint,
     accRow, err, h("button", { class: "btn", type: "submit" }, "Ajouter"));
   return [
     h("p", { class: "muted", style: "margin-top:0" }, "Votre famille est créée ! Ajoutez vos proches maintenant, ou plus tard depuis les Réglages. Trois façons, au choix :"),
