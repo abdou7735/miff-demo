@@ -1,4 +1,4 @@
-// Miff : met l'appli en cache pour qu'elle s'ouvre vite, même avec un mauvais réseau.
+// MemoDoc : met l'appli en cache pour qu'elle s'ouvre vite, même avec un mauvais réseau.
 // Les documents et les données de la famille ne sont jamais mis en cache.
 const CACHE = "miff-v5";
 const BASE = new URL("./", self.location).pathname; // "/" sur le NAS, "/miff-demo/" sur GitHub Pages

@@ -91,7 +91,7 @@ export function folderIcon(i) {
 
 export const VIS_LABEL = { private: "Privé", family: "Toute la famille", custom: "Certaines personnes" };
 
-// Image ou fichier servi par le serveur Miff (dans la démo : par le navigateur lui-même).
+// Image ou fichier servi par le serveur MemoDoc (dans la démo : par le navigateur lui-même).
 export function apiImg(url, attrs = {}) {
   if (!DEMO) return h("img", { ...attrs, src: media(url) });
   const img = h("img", attrs);

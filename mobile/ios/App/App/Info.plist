@@ -8,17 +8,17 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Miff se connecte au serveur de la famille sur le réseau de la maison (NAS ou PC).</string>
+	<string>MemoDoc se connecte au serveur de la famille sur le réseau de la maison (NAS ou PC).</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Miff utilise l'appareil photo pour scanner les documents de la famille.</string>
+	<string>MemoDoc utilise l'appareil photo pour scanner les documents de la famille.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Miff a besoin de vos photos pour ajouter un document ou une photo de profil.</string>
+	<string>MemoDoc a besoin de vos photos pour ajouter un document ou une photo de profil.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Miff peut enregistrer un document dans vos photos.</string>
+	<string>MemoDoc peut enregistrer un document dans vos photos.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Miff</string>
+        <string>MemoDoc</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

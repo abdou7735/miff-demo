@@ -1,6 +1,6 @@
 {
-  "appId": "fr.miff.famille",
-  "appName": "Miff",
+  "appId": "fr.memodoc.famille",
+  "appName": "MemoDoc",
   "webDir": "www",
   "backgroundColor": "#ffffff",
   "android": {

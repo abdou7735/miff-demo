@@ -1,4 +1,4 @@
-package fr.miff.famille;
+package fr.memodoc.famille;
 
 import com.getcapacitor.BridgeActivity;
 

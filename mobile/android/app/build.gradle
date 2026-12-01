@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "fr.miff.famille"
+    namespace "fr.memodoc.famille"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "fr.miff.famille"
+        applicationId "fr.memodoc.famille"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

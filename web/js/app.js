@@ -1,4 +1,4 @@
-// Miff : démarrage et navigation.
+// MemoDoc : démarrage et navigation.
 import { api, ApiError, NATIVE, media, server } from "./api.js";
 import { errBox, h, icon, initials } from "./ui.js";
 import * as V from "./views.js";
@@ -52,7 +52,7 @@ async function route() {
       if (e instanceof ApiError && e.status === 401) {
         const st = await api.get("/api/setup").catch(() => ({ needs_setup: false }));
         app.replaceChildren(st.needs_setup ? V.viewSetup() : V.viewLogin());
-      } else app.replaceChildren(h("div", { class: "login" }, h("h1", {}, "Miff"), errBox(e), h("button", { class: "btn", onclick: () => location.reload() }, "Réessayer")));
+      } else app.replaceChildren(h("div", { class: "login" }, h("h1", {}, "MemoDoc"), errBox(e), h("button", { class: "btn", onclick: () => location.reload() }, "Réessayer")));
       return;
     }
   }

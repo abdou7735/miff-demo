@@ -2,7 +2,7 @@
   "name": "miff-mobile",
   "private": true,
   "version": "1.0.0",
-  "description": "Applis Apple et Android de Miff (même code que l'appli web).",
+  "description": "Applis Apple et Android de MemoDoc (même code que l'appli web).",
   "scripts": {
     "web": "node prepare-web.mjs",
     "sync": "node prepare-web.mjs && npx cap sync",

@@ -25,14 +25,14 @@ jobs:
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: miff-android-essai
+          name: memodoc-android-essai
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
       - name: Publier l'APK (page « Releases » du dépôt)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk miff-android-essai.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk memodoc-android-essai.apk
           gh release delete android-essai -y --cleanup-tag -R ${{ github.repository }} || true
-          gh release create android-essai miff-android-essai.apk --prerelease --target app-mobile -R ${{ github.repository }} \
-            --title "Miff pour Android (version d'essai)" \
-            --notes "Appli Android d'essai. Sur le téléphone : télécharger le fichier .apk, l'ouvrir, autoriser l'installation, puis taper l'adresse du Miff de la famille."
+          gh release create android-essai memodoc-android-essai.apk --prerelease --target app-mobile -R ${{ github.repository }} \
+            --title "MemoDoc pour Android (version d'essai)" \
+            --notes "Appli Android d'essai. Sur le téléphone : télécharger le fichier .apk, l'ouvrir, autoriser l'installation, puis taper l'adresse du MemoDoc de la famille."

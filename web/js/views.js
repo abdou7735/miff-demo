@@ -30,7 +30,7 @@ async function whatsappCard() {
     try { const r = await api.put("/api/whatsapp/me", { number: num.value }); num.value = r.my_number ? "+" + r.my_number : ""; toast(r.my_number ? "Numéro relié" : "Numéro retiré"); } catch (e) { toast(e.message); }
   } }, "Enregistrer mon numéro");
   const head = [h("h3", {}, "📲 Envoyer un document par WhatsApp"),
-    h("p", { class: "small muted", style: "margin:0" }, "Envoyez une photo ou un PDF au numéro de Miff sur WhatsApp : il est lu, rangé dans le bon dossier, et vous recevez une réponse. Écrivez un titre en légende si vous voulez.")];
+    h("p", { class: "small muted", style: "margin:0" }, "Envoyez une photo ou un PDF au numéro de MemoDoc sur WhatsApp : il est lu, rangé dans le bon dossier, et vous recevez une réponse. Écrivez un titre en légende si vous voulez.")];
   if (wa.demo) {
     const file = h("input", { type: "file", accept: "image/*,application/pdf", hidden: true });
     const caption = h("input", { class: "field", placeholder: "Légende (facultatif), ex. Bulletin de Maya 2025" });
@@ -55,7 +55,7 @@ async function whatsappCard() {
     ? "Le bot n'est pas encore activé sur ce NAS. Suivez le guide « Bot WhatsApp » pour le relier à votre numéro WhatsApp Business."
     : "Le bot n'est pas encore activé. Demandez à l'administrateur de la famille."));
   return h("div", { class: "card" }, head,
-    wa.bot_number ? h("p", {}, "Numéro de Miff : ", h("a", { href: `https://wa.me/${wa.bot_number.replace(/\D/g, "")}`, target: "_blank", rel: "noopener" }, h("b", {}, wa.bot_number))) : null,
+    wa.bot_number ? h("p", {}, "Numéro de MemoDoc : ", h("a", { href: `https://wa.me/${wa.bot_number.replace(/\D/g, "")}`, target: "_blank", rel: "noopener" }, h("b", {}, wa.bot_number))) : null,
     h("label", { class: "lbl" }, "Mon numéro WhatsApp (avec l'indicatif)"), num, saveNum);
 }
 
@@ -149,8 +149,8 @@ export function viewLogin() {
   };
   return h("form", { class: "login", onsubmit: go },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
-    h("h1", {}, "Bienvenue sur Miff"),
-    h("p", {}, "L'arbre et les papiers de la famille, rangés à la maison."),
+    h("h1", {}, "Bienvenue sur MemoDoc"),
+    h("p", {}, "Ta famille sur une appli : l'arbre, les papiers et les nouvelles de la famille."),
     h("label", { class: "lbl", for: "u" }, "Identifiant"), u,
     h("label", { class: "lbl", for: "p" }, "Mot de passe"), p, codeBox,
     err, h("button", { class: "btn", type: "submit" }, "Se connecter"),
@@ -180,7 +180,7 @@ export function viewSetup() {
   };
   return h("form", { class: "login", onsubmit: go },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
-    h("h1", {}, "Installer Miff"),
+    h("h1", {}, "Installer MemoDoc"),
     h("p", {}, "Première ouverture : créez votre compte (vous serez l'administrateur) et le début de l'arbre."),
     h("h2", {}, "Vous"),
     h("label", { class: "lbl", for: "first" }, "Prénom"), inp("first", { required: true }),
@@ -211,7 +211,7 @@ export async function viewInvite(token) {
   } },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
     h("h1", {}, `Bonjour ${info.first_name} !`),
-    h("p", {}, "La famille vous invite sur Miff. Choisissez votre identifiant et votre mot de passe."),
+    h("p", {}, "La famille vous invite sur MemoDoc. Choisissez votre identifiant et votre mot de passe."),
     h("label", { class: "lbl", for: "u" }, "Identifiant"), u,
     h("label", { class: "lbl", for: "p" }, "Mot de passe (8 caractères minimum)"), p,
     err, h("button", { class: "btn", type: "submit" }, "Créer mon compte"));
@@ -418,7 +418,7 @@ export async function viewPerson(id) {
     h("button", { class: "btn sec", onclick: () => editPerson(null, { parent_of: p.id }) }, "+ Parent"),
     h("button", { class: "btn sec", onclick: () => editPerson(null, { spouse_of: p.id }) }, "+ Conjoint"),
     h("button", { class: "btn sec", onclick: () => editPerson(null, childDefaults(p)) }, "+ Enfant")));
-  if (state.me.is_admin && !p.has_account) actions.push(h("button", { class: "btn", onclick: () => inviteSheet(p) }, `Inviter ${p.first_name} sur Miff`));
+  if (state.me.is_admin && !p.has_account) actions.push(h("button", { class: "btn", onclick: () => inviteSheet(p) }, `Inviter ${p.first_name} sur MemoDoc`));
   if (state.me.is_admin && !p.has_account) actions.push(h("button", { class: "btn danger", onclick: async () => {
     if (!await ask(`Retirer ${p.first_name} de l'arbre ?`)) return;
     try { await api.del(`/api/members/${p.id}`); toast("Personne retirée"); location.hash = "#/arbre"; } catch (e) { toast(e.message); }
@@ -527,13 +527,13 @@ async function inviteSheet(p) {
   try {
     const { token } = await api.post("/api/invites", { member_id: p.id });
     const url = appLink(`#/invitation/${token}`);
-    const text = `${p.first_name}, voici ton lien pour rejoindre Miff, l'appli de la famille : ${url}`;
+    const text = `${p.first_name}, voici ton lien pour rejoindre MemoDoc, l'appli de la famille : ${url}`;
     sheet(h("h2", {}, `Inviter ${p.first_name}`),
       h("p", {}, "Envoyez ce lien à la personne (WhatsApp, SMS…). Il est valable 14 jours et ne sert qu'une fois."),
       h("div", { class: "linkbox" }, url),
       await qrBox(url, `QR code d'invitation pour ${p.first_name}`),
       h("p", { class: "small muted", style: "text-align:center;margin:0" }, "Ou faites scanner ce QR code avec l'appareil photo du téléphone."),
-      navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "Miff", text }).catch(() => {}) }, "Partager le lien") : null,
+      navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Partager le lien") : null,
       h("button", { class: "btn sec", onclick: () => navigator.clipboard?.writeText(url).then(() => toast("Lien copié")) }, "Copier le lien"),
       h("a", { class: "btn ghost", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"));
   } catch (e) { toast(e.message); }
@@ -699,7 +699,7 @@ export function viewAdd() {
     h("button", { class: "scanbig alt", style: "margin-top:12px", onclick: () => fileIn.click() },
       icon("upload"), h("span", {}, h("b", {}, "Importer un fichier"), h("small", {}, "PDF ou photos déjà sur le téléphone."))),
     fileIn, status,
-    h("div", { class: "hint" }, "Après l'envoi, Miff reconnaît le document (bulletin, acte de naissance…), remplit les cases et propose le bon dossier. Vous vérifiez, puis vous validez."),
+    h("div", { class: "hint" }, "Après l'envoi, MemoDoc reconnaît le document (bulletin, acte de naissance…), remplit les cases et propose le bon dossier. Vous vérifiez, puis vous validez."),
   ];
 }
 
@@ -745,7 +745,7 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
   const person = h("select", { class: `field ${warn.person_id ? "warn" : ""}`, id: "d-person" }, h("option", { value: "" }, "Personne en particulier"),
     state.members.slice().sort((a, b) => a.first_name.localeCompare(b.first_name)).map((m) => h("option", { value: m.id, selected: m.id === values.person_id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : ""))));
   const year = h("input", { class: "field", id: "d-year", inputmode: "numeric", value: values.year || "", placeholder: "ex. 2013" });
-  // Date d'expiration (carte d'identité, passeport…) : Miff prévient avant qu'elle arrive.
+  // Date d'expiration (carte d'identité, passeport…) : MemoDoc prévient avant qu'elle arrive.
   const hasExp = values.fields && values.fields.expiration;
   const expIn = hasExp ? null : h("input", { class: "field", id: "d-exp", type: "date" });
   const fieldInputs = {};
@@ -766,7 +766,7 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
   const renderVis = () => {
     hideBox.replaceChildren(vis === "family" ? null : h("label", { class: "lbl", style: "font-weight:500" }, h("input", { type: "checkbox", checked: hidden, onchange: (e) => { hidden = e.target.checked; } }),
       "Cacher complètement aux autres (sans cadenas, on ne peut pas le demander)"));
-    optsBox.replaceChildren(...[["private", "Privé", "Moi seulement (et la personne concernée)"], ["custom", "Certaines personnes", "Un groupe ou des personnes choisies"], ["family", "Toute la famille", "Tous les membres de Miff"]].map(([k, l, d]) =>
+    optsBox.replaceChildren(...[["private", "Privé", "Moi seulement (et la personne concernée)"], ["custom", "Certaines personnes", "Un groupe ou des personnes choisies"], ["family", "Toute la famille", "Tous les membres de MemoDoc"]].map(([k, l, d]) =>
       h("label", { class: `opt ${vis === k ? "on" : ""}` }, h("input", { type: "radio", name: "vis", checked: vis === k, onchange: () => { vis = k; renderVis(); } }), h("span", {}, h("b", {}, l), h("small", {}, d)))));
     if (vis !== "custom") { customBox.replaceChildren(); return; }
     const chip = (key, label) => h("button", { type: "button", class: `chip ${targets.has(key) ? "on" : ""}`, onclick: () => { targets.has(key) ? targets.delete(key) : targets.add(key); renderVis(); } }, label);
@@ -834,7 +834,8 @@ export async function viewSettings() {
     demoBlock.push(h("div", { class: "card" }, h("h3", {}, "Démonstration : essayer l'appli comme…"),
       h("p", { class: "small muted", style: "margin:0 0 8px" }, "Changez de personne pour voir que chacun ne voit que les documents qui lui sont partagés. Par exemple, Inès (une cousine) ne voit pas l'acte de naissance que Youssra partage avec ses frères, sœurs et parents."),
       h("div", { class: "wrapchips" }, users.map((u) => h("button", { class: `chip ${u.is_me ? "on" : ""}`, onclick: async () => { await _a.post("/api/demo/switch", { user_id: u.id }); location.hash = "#/arbre"; location.reload(); } }, u.first_name))),
-      h("button", { class: "btn ghost", onclick: async () => { if (!await ask("Effacer vos essais et remettre la démo à zéro ?")) return; await _a.post("/api/demo/reset"); location.hash = "#/arbre"; location.reload(); } }, "Remettre la démo à zéro")));
+      h("button", { class: "btn ghost", onclick: async () => { if (!await ask("Effacer vos essais et remettre la démo à zéro ?")) return; await _a.post("/api/demo/reset"); location.hash = "#/arbre"; location.reload(); } }, "Remettre la démo à zéro"),
+      window.Capacitor ? h("button", { class: "btn sec", onclick: () => { localStorage.removeItem("miff-mode"); location.hash = "#/"; location.reload(); } }, "Quitter la démo et relier le MemoDoc de ma famille") : null));
   }
   const out = [
     ...demoBlock,
@@ -883,7 +884,7 @@ export async function viewSettings() {
   }
   out.push(h("h2", {}, "Sécurité"), await twofaCard(), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
     h("button", { class: "btn danger", onclick: async () => { await api.post("/api/logout"); location.hash = "#/connexion"; location.reload(); } }, "Se déconnecter"),
-    h("p", { class: "small muted", style: "text-align:center;margin-top:20px" }, `Miff ${me.ocr ? "· lecture automatique active" : "· lecture automatique indisponible (Tesseract manquant)"}`));
+    h("p", { class: "small muted", style: "text-align:center;margin-top:20px" }, `MemoDoc ${me.ocr ? "· lecture automatique active" : "· lecture automatique indisponible (Tesseract manquant)"}`));
   return out;
 }
 
@@ -923,9 +924,9 @@ function installCard() {
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   if (standalone) return null;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return h("div", { class: "card install" }, h("h3", {}, "📲 Installer Miff sur ce téléphone"),
+  return h("div", { class: "card install" }, h("h3", {}, "📲 Installer MemoDoc sur ce téléphone"),
     deferredPrompt ? h("button", { class: "btn", style: "margin-top:4px", onclick: async () => { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; rerender(); } }, "Installer l'appli") : null,
-    ios ? h("div", {}, "Sur iPhone, dans Safari :", h("ol", {}, h("li", {}, "touchez le bouton Partager (le carré avec une flèche) ;"), h("li", {}, "choisissez « Sur l'écran d'accueil » ;"), h("li", {}, "touchez « Ajouter ». L'icône Miff apparaît avec vos applis.")))
+    ios ? h("div", {}, "Sur iPhone, dans Safari :", h("ol", {}, h("li", {}, "touchez le bouton Partager (le carré avec une flèche) ;"), h("li", {}, "choisissez « Sur l'écran d'accueil » ;"), h("li", {}, "touchez « Ajouter ». L'icône MemoDoc apparaît avec vos applis.")))
       : h("div", {}, "Sur Android, dans Chrome :", h("ol", {}, h("li", {}, "touchez le menu ⋮ en haut à droite ;"), h("li", {}, "choisissez « Installer l'application » (ou « Ajouter à l'écran d'accueil »)."))));
 }
 
@@ -1134,7 +1135,7 @@ function newDmSheet() {
   const close = sheet(h("h2", {}, "Nouveau message"), h("div", { class: "people" },
     state.members.filter((x) => x.id !== me && x.has_account).sort((a, b) => a.first_name.localeCompare(b.first_name)).map((x) =>
       h("a", { class: "person", href: `#/chat/${dmKey(me, x.id)}`, onclick: () => close() }, av(x), x.first_name))),
-    h("p", { class: "small muted" }, "Seules les personnes qui ont un compte Miff apparaissent ici."),
+    h("p", { class: "small muted" }, "Seules les personnes qui ont un compte MemoDoc apparaissent ici."),
     h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
 }
 
@@ -1257,7 +1258,7 @@ export async function viewAutos() {
   state.groups = await api.get("/api/groups");
   await loadMembers();
   const subs = fdata.folders.flatMap((t) => t.children.map((c) => ({ ...c, top: t.name })));
-  const folderName = (id) => { const f = subs.find((x) => x.id === id); return f ? `${f.top} › ${f.name}` : "dossier choisi par Miff"; };
+  const folderName = (id) => { const f = subs.find((x) => x.id === id); return f ? `${f.top} › ${f.name}` : "dossier choisi par MemoDoc"; };
   const visName = (v) => (visOptions().find(([k]) => k === v) || [v, "Personnalisé"])[1];
   const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
 
@@ -1268,11 +1269,11 @@ export async function viewAutos() {
     const pass = h("input", { class: "field", type: "password", placeholder: DEMO ? "Dans la démo, écrivez n'importe quoi" : "Mot de passe d'application", autocomplete: "new-password" });
     const err = h("div");
     boxCard = h("div", { class: "card" }, h("h3", {}, "✉️ Relier ma boîte mail"),
-      h("p", { class: "small muted", style: "margin:0 0 8px" }, "Miff relève votre boîte et range tout seul les mails que vous choisissez ci-dessous (quittance, factures…). Les autres mails ne sont ni lus ni gardés, et vos mails restent dans votre boîte."),
+      h("p", { class: "small muted", style: "margin:0 0 8px" }, "MemoDoc relève votre boîte et range tout seul les mails que vous choisissez ci-dessous (quittance, factures…). Les autres mails ne sont ni lus ni gardés, et vos mails restent dans votre boîte."),
       h("label", { class: "lbl" }, "Mon adresse mail"), addr,
       h("label", { class: "lbl" }, "Mot de passe d'application"), pass,
       h("details", { class: "small" }, h("summary", {}, "C'est quoi, un mot de passe d'application ?"),
-        h("p", {}, "C'est un mot de passe spécial, créé seulement pour Miff. Votre vrai mot de passe n'est jamais demandé, et vous pouvez le supprimer quand vous voulez."),
+        h("p", {}, "C'est un mot de passe spécial, créé seulement pour MemoDoc. Votre vrai mot de passe n'est jamais demandé, et vous pouvez le supprimer quand vous voulez."),
         h("p", {}, h("b", {}, "Gmail : "), "Compte Google › Sécurité › Validation en deux étapes (à activer) › ", h("a", { href: "https://myaccount.google.com/apppasswords", target: "_blank", rel: "noopener" }, "Mots de passe des applications"), ". Copiez les 16 lettres."),
         h("p", {}, h("b", {}, "Orange, Free, SFR, La Poste : "), "votre mot de passe de messagerie habituel suffit en général."),
         h("p", {}, h("b", {}, "Yahoo, iCloud : "), "créez un « mot de passe d'application » dans les réglages de sécurité du compte.")),
@@ -1286,14 +1287,14 @@ export async function viewAutos() {
     const status = h("div", { class: "small muted" }, mb.error ? h("span", { class: "tag warn" }, mb.error) : (mb.last_check ? `Dernière relève : ${frDate(mb.last_check.slice(0, 10))} à ${mb.last_check.slice(11, 16)}` : "Pas encore relevée"));
     boxCard = h("div", { class: "card" }, h("h3", {}, "✉️ Ma boîte mail"),
       h("div", { class: "set" }, h("b", {}, mb.address), h("span", { class: "tag ok" }, "Reliée")), status,
-      h("p", { class: "small muted" }, "Miff la relève toutes les 10 minutes environ."),
+      h("p", { class: "small muted" }, "MemoDoc la relève toutes les 10 minutes environ."),
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         h("button", { class: "btn sec", onclick: async (e) => {
           e.target.disabled = true; e.target.textContent = "Relève…";
           try { const r = await api.post("/api/mailbox/check", {}); toast(r.filed ? `${r.filed} document${r.filed > 1 ? "s" : ""} rangé${r.filed > 1 ? "s" : ""}` : "Aucun nouveau document"); rerender(); }
           catch (x) { toast(x.message); e.target.disabled = false; }
         } }, "Relever maintenant"),
-        h("button", { class: "btn ghost", onclick: async () => { if (await ask("Déconnecter votre boîte mail ? Les documents déjà rangés restent dans Miff.")) { await api.del("/api/mailbox"); rerender(); } } }, "Déconnecter")));
+        h("button", { class: "btn ghost", onclick: async () => { if (await ask("Déconnecter votre boîte mail ? Les documents déjà rangés restent dans MemoDoc.")) { await api.del("/api/mailbox"); rerender(); } } }, "Déconnecter")));
   }
 
   const ruleCard = (r) => h("div", { class: `card auto ${r.active ? "" : "off"}` },
@@ -1318,9 +1319,9 @@ export async function viewAutos() {
     const name = h("input", { class: "field", value: v.name, placeholder: "ex. Quittance de loyer" });
     const from = h("input", { class: "field", value: v.from_has, placeholder: model?.hint || "ex. agence-immo.fr ou le nom de l'expéditeur" });
     const words = h("input", { class: "field", value: v.words, placeholder: "ex. quittance, loyer" });
-    const folder = h("select", { class: "field" }, h("option", { value: "" }, "Laisser Miff choisir"),
+    const folder = h("select", { class: "field" }, h("option", { value: "" }, "Laisser MemoDoc choisir"),
       fdata.folders.map((t) => h("optgroup", { label: t.name }, t.children.map((c) => h("option", { value: c.id, selected: c.id === v.folder_id }, c.name)))));
-    const person = h("select", { class: "field" }, h("option", { value: "" }, "Laisser Miff choisir"),
+    const person = h("select", { class: "field" }, h("option", { value: "" }, "Laisser MemoDoc choisir"),
       state.members.slice().sort((a, b) => a.first_name.localeCompare(b.first_name)).map((m) => h("option", { value: m.id, selected: m.id === v.person_id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : ""))));
     const title = h("input", { class: "field", value: v.title, placeholder: "ex. Quittance de loyer {mois} {annee}" });
     const vis = h("select", { class: "field" }, visOptions().map(([k, l]) => h("option", { value: k, selected: k === v.visibility }, l)));
@@ -1349,7 +1350,7 @@ export async function viewAutos() {
   }
 
   return [
-    h("p", { class: "muted", style: "margin-top:0" }, "Les papiers qui arrivent tous les mois par mail (quittance, factures, fiches de paie…) sont rangés tout seuls dans Miff, sans rien faire."),
+    h("p", { class: "muted", style: "margin-top:0" }, "Les papiers qui arrivent tous les mois par mail (quittance, factures, fiches de paie…) sont rangés tout seuls dans MemoDoc, sans rien faire."),
     boxCard,
     h("h2", {}, "Mes automatisations"),
     data.rules.length ? data.rules.map(ruleCard) : h("p", { class: "small muted" }, "Aucune pour l'instant. Choisissez un exemple ci-dessous pour commencer."),
@@ -1381,8 +1382,8 @@ export async function viewStorage() {
   const f = (key, label, attrs = {}) => { const i = h("input", { class: "field", value: (info.kind === kindOf(key) ? c[key] : "") || "", autocomplete: "off", ...attrs }); i.dataset.k = key; return [h("label", { class: "lbl" }, label), i]; };
   function kindOf(k) { return ["endpoint", "bucket", "access_key", "secret_key", "region", "prefix"].includes(k) ? "s3" : ["url", "username", "password"].includes(k) ? "webdav" : "local"; }
   const forms = {
-    local: h("div", {}, h("p", { class: "small muted" }, "Les documents restent sur la machine où tourne Miff : le NAS, le PC ou le serveur. C'est le choix le plus simple."),
-      ...f("path", "Dossier (laisser vide pour le dossier « donnees » de Miff)", { placeholder: "ex. /volume1/famille/miff" })),
+    local: h("div", {}, h("p", { class: "small muted" }, "Les documents restent sur la machine où tourne MemoDoc : le NAS, le PC ou le serveur. C'est le choix le plus simple."),
+      ...f("path", "Dossier (laisser vide pour le dossier « donnees » de MemoDoc)", { placeholder: "ex. /volume1/famille/miff" })),
     s3: h("div", {}, h("p", { class: "small muted" }, "Un espace cloud « compatible S3 » : Backblaze, Wasabi, Scaleway, OVH, Synology C2… Créez un « bucket » et une clé d'accès sur le site du service, puis collez-les ici."),
       h("div", { class: "wrapchips" }, S3_PRESETS.map(([n, ep, rg]) => h("button", { class: "chip", type: "button", onclick: () => { forms.s3.querySelector("[data-k=endpoint]").value = ep; forms.s3.querySelector("[data-k=region]").value = rg; } }, n))),
       ...f("endpoint", "Adresse du service", { placeholder: "ex. s3.fr-par.scw.cloud" }), ...f("region", "Région", { placeholder: "ex. fr-par" }),
@@ -1390,7 +1391,7 @@ export async function viewStorage() {
     webdav: h("div", {}, h("p", { class: "small muted" }, "Un dossier WebDAV : NAS Synology ou QNAP, Nextcloud, kDrive, Koofr… L'adresse est donnée dans les réglages du service."),
       ...f("url", "Adresse WebDAV", { placeholder: "ex. https://mon-nas.synology.me:5006/famille" }), ...f("username", "Identifiant"), ...f("password", "Mot de passe", { type: "password" })),
   };
-  const choices = [["local", "🖥️ NAS ou PC", "Sur la machine de Miff"], ["s3", "☁️ Cloud S3", "Backblaze, Wasabi, Scaleway…"], ["webdav", "🗄️ WebDAV", "Synology, Nextcloud, kDrive…"]];
+  const choices = [["local", "🖥️ NAS ou PC", "Sur la machine de MemoDoc"], ["s3", "☁️ Cloud S3", "Backblaze, Wasabi, Scaleway…"], ["webdav", "🗄️ WebDAV", "Synology, Nextcloud, kDrive…"]];
   const box = h("div");
   const tabs = h("div", { class: "storetabs" });
   const err = h("div");
@@ -1402,12 +1403,12 @@ export async function viewStorage() {
   const cfg = () => Object.fromEntries([...forms[kind].querySelectorAll("input[data-k]")].map((i) => [i.dataset.k, i.value.trim()]));
   const copy = h("input", { type: "checkbox", checked: true });
   const move = info.move || {};
-  const status = move.running ? h("div", { class: "card" }, h("b", {}, "Copie en cours… "), `${move.done} / ${move.total} fichiers`, h("p", { class: "small muted" }, "Vous pouvez continuer à utiliser Miff."))
+  const status = move.running ? h("div", { class: "card" }, h("b", {}, "Copie en cours… "), `${move.done} / ${move.total} fichiers`, h("p", { class: "small muted" }, "Vous pouvez continuer à utiliser MemoDoc."))
     : move.error ? h("div", { class: "err" }, "La dernière copie a échoué : ", move.error) : null;
   if (move.running) setTimeout(() => location.hash === "#/stockage" && rerender(), 2000);
-  const label = { local: "Sur la machine de Miff (NAS ou PC)", s3: "Cloud S3", webdav: "WebDAV" }[info.kind];
+  const label = { local: "Sur la machine de MemoDoc (NAS ou PC)", s3: "Cloud S3", webdav: "WebDAV" }[info.kind];
   return [
-    h("p", { class: "muted", style: "margin-top:0" }, "Choisissez où Miff range les documents, les photos et les sauvegardes. Vous pouvez changer quand vous voulez : Miff copie tout dans le nouvel espace."),
+    h("p", { class: "muted", style: "margin-top:0" }, "Choisissez où MemoDoc range les documents, les photos et les sauvegardes. Vous pouvez changer quand vous voulez : MemoDoc copie tout dans le nouvel espace."),
     h("div", { class: "card" }, h("div", { class: "set" }, h("span", {}, "Espace actuel"), h("b", {}, label)),
       h("div", { class: "set" }, h("span", {}, "Documents"), h("span", {}, `${info.documents} · ${info.size_mb} Mo`)),
       h("div", { class: "set" }, h("span", {}, "Dernière sauvegarde de la base"), h("span", {}, info.last_backup ? `${frDate(info.last_backup.slice(0, 10))} à ${info.last_backup.slice(11, 16)}` : "jamais")),
@@ -1515,7 +1516,7 @@ async function joinCodeCard() {
   if (!c.enabled) return h("div", { class: "card" }, h("h3", {}, "🔑 Code famille"), h("p", { class: "small muted" }, "Le code est désactivé : on ne peut rejoindre la famille qu'avec une invitation personnelle."),
     h("button", { class: "btn sec", onclick: () => set({ enabled: true }) }, "Activer le code famille"));
   const link = appLink(`#/rejoindre/${c.code}`);
-  const text = `Rejoins la famille sur Miff ! Ouvre ce lien : ${link} (code famille : ${c.code})`;
+  const text = `Rejoins la famille sur MemoDoc ! Ouvre ce lien : ${link} (code famille : ${c.code})`;
   return h("div", { class: "card" }, h("h3", {}, "🔑 Code famille"),
     h("p", { class: "small muted", style: "margin:0" }, "Envoyez ce code à la famille. Chacun dit qui il est, et un chef de famille accepte ou refuse."),
     h("div", { class: "joincode" }, c.code),
@@ -1625,13 +1626,15 @@ export function viewConnect() {
       const j = await r.json();
       if (!r.ok || !j.ok) throw new Error();
       server.url = v; location.hash = "#/connexion"; location.reload();
-    } catch { err.replaceChildren(errBox(new Error("Pas de Miff à cette adresse. Vérifiez-la auprès du chef de famille."))); }
+    } catch { err.replaceChildren(errBox(new Error("Pas de MemoDoc à cette adresse. Vérifiez-la auprès du chef de famille."))); }
   } },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
-    h("h1", {}, "Bienvenue sur Miff"),
-    h("p", {}, "Tapez l'adresse du Miff de votre famille. Le chef de famille vous l'a envoyée avec votre invitation."),
+    h("h1", {}, "Bienvenue sur MemoDoc"),
+    h("p", {}, "Tapez l'adresse du MemoDoc de votre famille. Le chef de famille vous l'a envoyée avec votre invitation."),
     h("label", { class: "lbl", for: "srv" }, "Adresse"), url,
-    err, h("button", { class: "btn", type: "submit" }, "Continuer"));
+    err, h("button", { class: "btn", type: "submit" }, "Continuer"),
+    h("div", { class: "hint", style: "margin-top:18px" }, h("b", {}, "Pas encore de MemoDoc ? "), "Découvrez l'appli avec une famille d'exemple, sans rien installer."),
+    h("button", { class: "btn ghost", type: "button", onclick: () => { localStorage.setItem("miff-mode", "demo"); location.hash = "#/connexion"; location.reload(); } }, "Essayer la démo"));
 }
 
 
@@ -1642,7 +1645,7 @@ async function twofaCard() {
   if (!st) return null;
   const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
   if (st.enabled) return h("div", { class: "card" }, h("div", { class: "set" }, h("h3", { style: "margin:0" }, "🔐 Double sécurité"), h("span", { class: "tag ok" }, "Activée")),
-    h("p", { class: "small muted", style: "margin:4px 0 8px" }, `À chaque connexion sur un nouvel appareil, Miff demande le code de votre appli. Codes de secours restants : ${st.backup_left}.`),
+    h("p", { class: "small muted", style: "margin:4px 0 8px" }, `À chaque connexion sur un nouvel appareil, MemoDoc demande le code de votre appli. Codes de secours restants : ${st.backup_left}.`),
     h("button", { class: "btn ghost", onclick: () => {
       const pw = h("input", { class: "field", type: "password", autocomplete: "current-password" }); const err = h("div");
       const close = sheet(h("h2", {}, "Désactiver la double sécurité"), h("p", { class: "muted" }, "Pour confirmer, tapez votre mot de passe."), pw, err,

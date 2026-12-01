@@ -1,10 +1,10 @@
-// Petit client pour parler au serveur Miff (sur le NAS).
+// Petit client pour parler au serveur MemoDoc (sur le NAS).
 export class ApiError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
 }
 
 export const DEMO = !!window.MIFF_DEMO;
-// Applis Apple/Android : l'appli est dans le téléphone, le serveur Miff est ailleurs (NAS, PC, cloud).
+// Applis Apple/Android : l'appli est dans le téléphone, le serveur MemoDoc est ailleurs (NAS, PC, cloud).
 export const NATIVE = !DEMO && !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 export const server = {
   get url() { return NATIVE ? (localStorage.getItem("miff-server") || "") : ""; },
@@ -43,7 +43,7 @@ async function call0(method, url, body, isForm = false) {
   }
   let r;
   try { r = await fetch(url, opt); }
-  catch { throw new ApiError(0, "Impossible de joindre le serveur Miff. Êtes-vous connecté au réseau ?"); }
+  catch { throw new ApiError(0, "Impossible de joindre le serveur MemoDoc. Êtes-vous connecté au réseau ?"); }
   if (r.status === 401 && !url.includes("/api/login") && !url.includes("/api/me")) {
     location.hash = "#/connexion";
   }
