@@ -11,5 +11,7 @@ let html = readFileSync(out + "index.html", "utf8");
 if (!html.includes("capacitor.js")) html = html.replace("</head>", '  <script src="capacitor.js"></script>\n</head>');
 html = html.replace('<script type="module" src="js/app.js"></script>',
   '<script>window.MIFF_DEMO = localStorage.getItem("miff-mode") === "demo" ? 1 : 0;</script>\n<script type="module" src="js/app.js"></script>');
+// Adresse proposée au premier lancement (le serveur de la famille), modifiable par la personne.
+if (process.env.MEMODOC_SERVER) html = html.replace("</head>", `  <script>window.MEMODOC_SERVER = ${JSON.stringify(process.env.MEMODOC_SERVER)};</script>\n</head>`);
 writeFileSync(out + "index.html", html);
 console.log("www/ prêt");

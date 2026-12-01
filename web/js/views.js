@@ -924,7 +924,9 @@ export async function viewSettings() {
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "👪 Ajouter ma famille"),
-      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Ajout rapide (avec comptes provisoires), fiche complète, ou lien à envoyer.")) : null,
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Ajout rapide (avec comptes provisoires), fiche complète, ou lien à envoyer."))
+      : h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "💍 Ajouter mon conjoint ou mes enfants"),
+        h("p", { class: "small muted", style: "margin:4px 0 0" }, "Votre mari, votre femme, vos enfants : ils apparaissent tout de suite dans l'arbre.")),
     me.is_admin ? await joinCodeCard() : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/comptes" }, h("h3", { style: "margin:0" }, "🔑 Comptes et mots de passe"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Sur MemoDoc ou chez Supabase (avec « mot de passe oublié » par mail).")) : null,
@@ -1721,7 +1723,7 @@ async function joinRequestCards() {
 
 export function viewConnect() {
   const err = h("div");
-  const url = h("input", { class: "field", id: "srv", type: "url", inputmode: "url", autocapitalize: "none", placeholder: "ex. https://famille-said.fr", value: "https://" });
+  const url = h("input", { class: "field", id: "srv", type: "url", inputmode: "url", autocapitalize: "none", placeholder: "ex. https://famille-said.fr", value: window.MEMODOC_SERVER || "https://" });
   return h("form", { class: "login", onsubmit: async (e) => {
     e.preventDefault(); err.replaceChildren();
     let v = url.value.trim().replace(/\/+$/, "");
@@ -1922,11 +1924,11 @@ export function accountBox(r, shareBtn) {
 }
 
 export async function viewAddFamily() {
-  if (!state.me.is_admin) return h("p", {}, "Réservé au chef de famille.");
   await loadMembers();
   const me = state.me.member;
+  const admin = state.me.is_admin;
   const done = h("div", { class: "card", hidden: true }, h("h3", {}, "Ajoutés"));
-  const rel = h("select", { class: "field", "aria-label": "Lien de parenté" }, QUICK_REL.map(([v, l]) => h("option", { value: v }, l)));
+  const rel = h("select", { class: "field", "aria-label": "Lien de parenté" }, QUICK_REL.filter(([v]) => admin || ["husband", "wife", "son", "daughter"].includes(v)).map(([v, l]) => h("option", { value: v }, l)));
   const first = h("input", { class: "field", placeholder: "Prénom", "aria-label": "Prénom", required: true });
   const last = h("input", { class: "field", placeholder: "Nom", "aria-label": "Nom", value: me.last_name || "" });
   const kind = h("select", { class: "field", "aria-label": "Cette personne est" },
@@ -1941,7 +1943,7 @@ export async function viewAddFamily() {
     dead: "Pas de compte. Sa fiche et ses papiers sont visibles par toute la famille.",
   };
   const kindHint = h("p", { class: "small muted", style: "margin:4px 0 0" });
-  kind.onchange = () => { accRow.hidden = kind.value !== "adult"; kindHint.textContent = KIND_HINT[kind.value]; kindHint.hidden = !KIND_HINT[kind.value]; };
+  kind.onchange = () => { accRow.hidden = !admin || kind.value !== "adult"; kindHint.textContent = KIND_HINT[kind.value]; kindHint.hidden = !KIND_HINT[kind.value]; };
   kind.onchange();
   const err = h("div");
   const share = (r) => {
@@ -1966,15 +1968,17 @@ export async function viewAddFamily() {
     h("label", { class: "lbl" }, "Cette personne est"), kind, kindHint,
     accRow, err, h("button", { class: "btn", type: "submit" }, "Ajouter"));
   return [
-    h("p", { class: "muted", style: "margin-top:0" }, "Votre famille est créée ! Ajoutez vos proches maintenant, ou plus tard depuis les Réglages. Trois façons, au choix :"),
+    admin ? h("p", { class: "muted", style: "margin-top:0" }, "Ajoutez vos proches maintenant, ou plus tard depuis les Réglages. Trois façons, au choix :")
+      : h("p", { class: "muted", style: "margin-top:0" }, "Ajoutez votre conjoint(e) et vos enfants à l'arbre. Pour leur créer un compte, demandez à un chef de famille."),
     form, done,
     h("div", { class: "card" }, h("h3", {}, "📝 Fiche complète"),
       h("p", { class: "small muted", style: "margin:0 0 8px" }, "Pour remplir vous-même tous les détails : date et lieu de naissance, décès, métier, ville…"),
       h("div", { class: "wrapchips" },
-        h("button", { class: "chip", onclick: () => editPerson(null, { parent_of: me.id }) }, "+ Un parent"),
-        h("button", { class: "chip", onclick: () => editPerson(null, { sibling_of: me.id }) }, "+ Un frère ou une sœur"),
-        h("button", { class: "chip", onclick: () => editPerson(null, { spouse_of: me.id }) }, "+ Époux / épouse"))),
-    await joinCodeCard(),
+        admin ? h("button", { class: "chip", onclick: () => editPerson(null, { parent_of: me.id }) }, "+ Un parent") : null,
+        admin ? h("button", { class: "chip", onclick: () => editPerson(null, { sibling_of: me.id }) }, "+ Un frère ou une sœur") : null,
+        h("button", { class: "chip", onclick: () => editPerson(null, { spouse_of: me.id }) }, "+ Époux / épouse"),
+        h("button", { class: "chip", onclick: () => editPerson(null, childDefaults(me)) }, "+ Un enfant"))),
+    admin ? await joinCodeCard() : null,
     h("a", { class: "btn sec", href: "#/arbre", style: "margin-top:8px" }, "Terminé, voir l'arbre"),
   ];
 }

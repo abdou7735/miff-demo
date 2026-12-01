@@ -648,7 +648,10 @@ export async function handle(method, url, body) {
     return { username: un, password: pw, code };
   }
   if (path === "/api/family/quick" && method === "POST") {
-    if (!user.is_admin) fail(403, "Réservé au chef de famille.");
+    if (!user.is_admin) {
+      if (!["husband", "wife", "son", "daughter"].includes(body.relation)) fail(403, "Vous pouvez ajouter votre conjoint(e) et vos enfants. Pour les autres, demandez à un chef de famille.");
+      body.account = false;
+    }
     const REL = { father: ["M", "Père"], mother: ["F", "Mère"], brother: ["M", "Frère"], sister: ["F", "Sœur"], son: ["M", "Fils"], daughter: ["F", "Fille"], husband: ["M", "Époux"], wife: ["F", "Épouse"] };
     if (!REL[body.relation]) fail(400, "Lien de parenté inconnu.");
     if (!String(body.first_name || "").trim()) fail(400, "Le prénom est obligatoire.");
