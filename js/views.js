@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796090216";
-import { openScanner } from "./scanner.js?v=1796090216";
-import { drawTree, familyView } from "./tree.js?v=1796090216";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796090216";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796090216";
+import { api } from "./api.js?v=1796090763";
+import { openScanner } from "./scanner.js?v=1796090763";
+import { drawTree, familyView } from "./tree.js?v=1796090763";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796090763";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796090763";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -43,7 +43,7 @@ async function whatsappCard() {
       try {
         const fd = new FormData(); fd.append("file", f, f.name); fd.append("caption", caption.value);
         const r = await api.form("/api/whatsapp/simulate", fd);
-        wait.replaceChildren(r.reply, h("div", {}, h("a", { href: `#/document/${r.id}` }, "Voir le document")));
+        wait.replaceChildren(r.reply, h("div", {}, h("a", { href: "#/a-verifier" }, "Vérifier maintenant")));
       } catch (e) { wait.textContent = "❌ " + e.message; }
       file.value = ""; caption.value = "";
     };
@@ -622,7 +622,11 @@ export async function viewDocuments() {
     }
   }
   await render();
-  return [tabs, gens, search, box];
+  const todo = await api.get("/api/review").catch(() => []);
+  const reviewCard = todo.length ? h("a", { class: "card autolink reviewbar", href: "#/a-verifier" },
+    h("b", {}, `📥 ${todo.length} document${todo.length > 1 ? "s" : ""} à vérifier`),
+    h("small", { class: "muted" }, " · reçus par WhatsApp, encore privés. Confirmez, corrigez ou supprimez.")) : null;
+  return [reviewCard, tabs, gens, search, box];
 }
 
 export async function viewFolder(id) {
@@ -1463,7 +1467,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796090216")).default;
+  const qrcode = (await import("./qrcode.js?v=1796090763")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1497,11 +1501,11 @@ export async function viewJoin(code0 = "") {
     wrap.replaceChildren(h("form", { onsubmit: async (e) => {
       e.preventDefault(); err2.replaceChildren();
       try {
-        if (!idPick.file || !facePick.file) throw new Error("Ajoutez une photo de votre pièce d'identité et une photo de votre visage.");
         const fd = new FormData();
         Object.entries({ first_name: fn.value, last_name: ln.value, sex: sex.value, birth_date: bd.value, relation: rel.value,
           rel_member_id: who.value, note: note.value, username: u.value, password: p.value }).forEach(([k, v]) => fd.append(k, v));
-        fd.append("id_photo", idPick.file, "identite.jpg"); fd.append("face_photo", facePick.file, "visage.jpg");
+        if (idPick.file) fd.append("id_photo", idPick.file, "identite.jpg");
+        if (facePick.file) fd.append("face_photo", facePick.file, "visage.jpg");
         await api.form(`/api/join/${encodeURIComponent(code)}`, fd);
         wrap.replaceChildren(h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }), h("h1", {}, "Demande envoyée !"),
           h("p", {}, "Un chef de famille va vérifier qui vous êtes. Dès qu'il accepte, connectez-vous avec l'identifiant ", h("b", {}, u.value), " et votre mot de passe. S'il vous pose une question, vous la verrez en essayant de vous connecter."),
@@ -1515,8 +1519,8 @@ export async function viewJoin(code0 = "") {
       h("div", { class: "row" }, h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Sexe"), sex), h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Date de naissance"), bd)),
       h("label", { class: "lbl" }, "Mon lien avec la famille"), rel, who,
       h("label", { class: "lbl" }, "Un mot pour le chef de famille (facultatif)"), note,
-      h("h3", { style: "margin:16px 0 4px" }, "Vérification"),
-      h("p", { class: "small muted", style: "margin:0 0 8px" }, "Pour protéger la famille, un chef de famille vérifie qui vous êtes. Vos photos ne sont vues que par les chefs de famille et sont effacées dès qu'ils ont répondu."),
+      h("h3", { style: "margin:16px 0 4px" }, "Vérification (facultatif)"),
+      h("p", { class: "small muted", style: "margin:0 0 8px" }, "Pas obligatoire, mais ça aide le chef de famille à vous reconnaître et à accepter plus vite. Vos photos ne sont vues que par les chefs de famille et sont effacées dès qu'ils ont répondu."),
       h("div", { class: "verifgrid" }, idPick.el, facePick.el),
       h("label", { class: "lbl" }, "Identifiant"), u, h("label", { class: "lbl" }, "Mot de passe (8 caractères minimum)"), p,
       err2, h("button", { class: "btn", type: "submit" }, "Envoyer ma demande"),
@@ -1900,5 +1904,56 @@ export async function viewAddFamily() {
         h("button", { class: "chip", onclick: () => editPerson(null, { spouse_of: me.id }) }, "+ Époux / épouse"))),
     await joinCodeCard(),
     h("a", { class: "btn sec", href: "#/arbre", style: "margin-top:8px" }, "Terminé, voir l'arbre"),
+  ];
+}
+
+
+/** Documents reçus par WhatsApp : privés tant qu'on ne les a pas vérifiés. */
+export async function viewReview() {
+  const [todo, fdata] = await Promise.all([api.get("/api/review"), api.get("/api/folders")]);
+  if (!state.groups) state.groups = await api.get("/api/groups");
+  await loadMembers();
+  const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+  if (!todo.length) return [h("div", { class: "empty" }, "✅ Rien à vérifier. Les documents envoyés par WhatsApp arriveront ici."),
+    h("a", { class: "btn sec", href: "#/documents" }, "Voir mes documents")];
+  const subs = fdata.folders.flatMap((t) => t.children.map((c) => ({ ...c, top: t.name })));
+  const card = (d) => {
+    const sug = d.suggested || {};
+    const sugVis = sug.visibility === "custom" ? `custom:${(sug.targets || [])[0] || ""}` : (sug.visibility || "private");
+    const title = h("input", { class: "field", value: d.title, "aria-label": "Titre" });
+    const folder = h("select", { class: "field", "aria-label": "Dossier" }, subs.map((f) => h("option", { value: f.id, selected: f.id === d.folder_id }, `${f.top} › ${f.name}`)));
+    const person = h("select", { class: "field", "aria-label": "Personne" }, h("option", { value: "" }, "Personne en particulier"),
+      state.members.map((m) => h("option", { value: m.id, selected: m.id === d.person_id }, `${m.first_name} ${m.last_name}`.trim())));
+    const vis = h("select", { class: "field", "aria-label": "Qui peut le voir" }, visOptions().map(([k, l]) => h("option", { value: k, selected: k === sugVis }, l)));
+    const err = h("div");
+    return h("div", { class: "card review" },
+      h("a", { class: "reviewthumb", href: `#/document/${d.id}` }, apiImg(`/api/documents/${d.id}/page/1`, { alt: d.title, loading: "lazy" })),
+      h("div", { class: "small muted" }, `${d.doc_type_label} · reçu le ${frDate(d.created_at.slice(0, 10))}`),
+      h("label", { class: "lbl" }, "Titre"), title,
+      h("label", { class: "lbl" }, "Dossier"), folder,
+      h("label", { class: "lbl" }, "C'est à qui ?"), person,
+      h("label", { class: "lbl" }, "Qui peut le voir ?"), vis, err,
+      h("div", { class: "row", style: "gap:8px;margin-top:8px" },
+        h("button", { class: "btn", style: "flex:1", onclick: async () => {
+          const v = vis.value, custom = v.startsWith("custom:");
+          try {
+            await api.post(`/api/review/${d.id}`, { title: title.value, folder_id: Number(folder.value), person_id: Number(person.value) || null,
+              visibility: custom ? "custom" : v, targets: custom ? [v.slice(7)] : [] });
+            toast("Confirmé"); rerender();
+          } catch (x) { err.replaceChildren(errBox(x)); }
+        } }, "✓ Confirmer"),
+        h("button", { class: "btn danger", style: "flex:1", onclick: async () => {
+          if (!await ask(`Supprimer « ${d.title} » ?`)) return;
+          try { await api.del(`/api/documents/${d.id}`); toast("Supprimé"); rerender(); } catch (x) { toast(x.message); }
+        } }, "Supprimer")));
+  };
+  return [
+    h("p", { class: "muted", style: "margin-top:0" }, todo.length > 1 ? `Ces ${todo.length} documents sont arrivés par WhatsApp. MemoDoc a proposé un titre, un dossier et qui peut les voir. Tant que vous ne confirmez pas, ils restent visibles par vous seulement.`
+      : "Ce document est arrivé par WhatsApp. MemoDoc a proposé un titre, un dossier et qui peut le voir. Tant que vous ne confirmez pas, il reste visible par vous seulement."),
+    h("button", { class: "btn sec", onclick: async () => {
+      if (!await ask(`Confirmer les ${todo.length} documents tels que MemoDoc les a proposés ?`)) return;
+      await api.post("/api/review-all", {}); toast("Tout est confirmé"); rerender();
+    } }, `Tout confirmer comme proposé (${todo.length})`),
+    ...todo.map(card),
   ];
 }

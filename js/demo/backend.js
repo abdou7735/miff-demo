@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796090216";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796090216";
-import { makeSeedPages, SEED } from "./seed.js?v=1796090216";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796090763";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796090763";
+import { makeSeedPages, SEED } from "./seed.js?v=1796090763";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -242,6 +242,7 @@ function caresFor(user, m, tree) {
 }
 function canView(user, d, tree) {
   if (d.owner_user_id === user.id) return true;
+  if (d.review) return false;
   if (d.person_id && d.person_id === user.member_id) return true;
   const p = d.person_id ? tree.m.get(d.person_id) : null;
   if (p && p.deceased) return true;
@@ -749,7 +750,24 @@ export async function handle(method, url, body) {
     const fo = db.folders.find((x) => x.id === sg.folder_id), par = db.folders.find((x) => x.id === fo?.parent_id);
     const who = db.members.find((x) => x.id === sg.person_id);
     const visTxt = { private: "visible par vous seulement", family: "visible par toute la famille", custom: "visible par les personnes choisies" }[sg.visibility.visibility] || "";
-    return { id: r.id, reply: `✅ Rangé dans ${par ? par.name + " › " : ""}${fo?.name || ""} : « ${caption || sg.title} »${who ? ` (${who.first_name})` : ""}, ${visTxt}.` };
+    // À vérifier : privé tant que la personne n'a pas confirmé.
+    const doc = db.docs.find((x) => x.id === r.id);
+    Object.assign(doc, { review: true, suggested: { visibility: doc.visibility, targets: doc.targets || [] }, visibility: "private", targets: [] }); save();
+    const left = db.docs.filter((x) => x.owner_user_id === user.id && x.review).length;
+    return { id: r.id, reply: `📥 Bien reçu : « ${caption || sg.title} »${who ? ` (${who.first_name})` : ""}, proposé dans ${par ? par.name + " › " : ""}${fo?.name || ""}, ${visTxt}. Il reste privé tant que vous ne l'avez pas vérifié (${left} à vérifier).` };
+  }
+  if (path === "/api/review" && method === "GET")
+    return db.docs.filter((x) => x.owner_user_id === user.id && x.review).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((x) => ({ ...docPublic(x, user), suggested: x.suggested || {} }));
+  if (path === "/api/review-all" && method === "POST") {
+    const mine = db.docs.filter((x) => x.owner_user_id === user.id && x.review);
+    for (const x of mine) Object.assign(x, { review: false, visibility: x.suggested?.visibility || "private", targets: x.suggested?.targets || [] });
+    save(); return { ok: true, confirmed: mine.length };
+  }
+  if (R(/^\/api\/review\/(\d+)$/) && method === "POST") {
+    const x = db.docs.find((y) => y.id === Number(m[1]) && y.owner_user_id === user.id && y.review); if (!x) fail(404, "Document introuvable");
+    Object.assign(x, { review: false, title: (body.title || x.title).trim() || "Document", folder_id: body.folder_id || x.folder_id,
+      person_id: body.person_id === undefined ? x.person_id : body.person_id, visibility: body.visibility || x.suggested?.visibility || "private", targets: cleanTargets(body.targets || []) });
+    save(); return { ok: true, left: db.docs.filter((y) => y.owner_user_id === user.id && y.review).length };
   }
   if (path === "/api/expiring") {
     const lim = new Date(Date.now() + 120 * 86400000).toISOString().slice(0, 10);
@@ -794,7 +812,7 @@ export async function handle(method, url, body) {
 
   // Dossiers et documents
   const visible = () => db.docs.filter((d) => canView(user, d, tree));
-  const lockedDocs = () => db.docs.filter((d) => !d.hidden && !canView(user, d, tree) && !isChild(tree.m.get(d.person_id)));
+  const lockedDocs = () => db.docs.filter((d) => !d.hidden && !d.review && !canView(user, d, tree) && !isChild(tree.m.get(d.person_id)));
   if (path === "/api/folders") {
     const gens = tree.generations();
     let docs = visible();
