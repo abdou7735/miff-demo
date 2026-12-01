@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796089774";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796089774";
-import { makeSeedPages, SEED } from "./seed.js?v=1796089774";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796090216";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796090216";
+import { makeSeedPages, SEED } from "./seed.js?v=1796090216";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -715,7 +715,7 @@ export async function handle(method, url, body) {
     db.mailboxes ||= {}; db.mailboxes[user.id] = { address: a, host: "démo", last_check: "", error: "" }; save(); return db.mailboxes[user.id];
   }
   if (path === "/api/mailbox" && method === "DELETE") { db.mailboxes ||= {}; delete db.mailboxes[user.id]; save(); return { ok: true }; }
-  if (path === "/api/mailbox/check" && method === "POST") {
+  if ((path === "/api/mailbox/check" || path === "/api/mailbox/history") && method === "POST") {
     // Démo : pour chaque automatisation, on fait comme si le mail du mois venait d'arriver.
     const mb = (db.mailboxes ||= {})[user.id]; if (!mb) fail(400, "Reliez d'abord votre boîte mail.");
     const month = new Date().toISOString().slice(0, 7); let filed = 0;

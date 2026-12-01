@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796089774";
-import { openScanner } from "./scanner.js?v=1796089774";
-import { drawTree, familyView } from "./tree.js?v=1796089774";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796089774";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796089774";
+import { api } from "./api.js?v=1796090216";
+import { openScanner } from "./scanner.js?v=1796090216";
+import { drawTree, familyView } from "./tree.js?v=1796090216";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796090216";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796090216";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1308,6 +1308,11 @@ export async function viewAutos() {
           try { const r = await api.post("/api/mailbox/check", {}); toast(r.filed ? `${r.filed} document${r.filed > 1 ? "s" : ""} rangé${r.filed > 1 ? "s" : ""}` : "Aucun nouveau document"); rerender(); }
           catch (x) { toast(x.message); e.target.disabled = false; }
         } }, "Relever maintenant"),
+        h("button", { class: "btn sec", onclick: async (e) => {
+          e.target.disabled = true; e.target.textContent = "Recherche dans 2 ans de mails…";
+          try { const r = await api.post("/api/mailbox/history", {}); toast(r.filed ? `${r.filed} ancien${r.filed > 1 ? "s" : ""} document${r.filed > 1 ? "s" : ""} rangé${r.filed > 1 ? "s" : ""}` : "Aucun ancien document trouvé"); rerender(); }
+          catch (x) { toast(x.message); e.target.disabled = false; e.target.textContent = "Récupérer les anciens (2 ans)"; }
+        } }, "Récupérer les anciens (2 ans)"),
         h("button", { class: "btn ghost", onclick: async () => { if (await ask("Déconnecter votre boîte mail ? Les documents déjà rangés restent dans MemoDoc.")) { await api.del("/api/mailbox"); rerender(); } } }, "Déconnecter")));
   }
 
@@ -1458,7 +1463,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796089774")).default;
+  const qrcode = (await import("./qrcode.js?v=1796090216")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
