@@ -377,3 +377,5 @@ a.card.autolink{display:block;color:inherit;text-decoration:none;border:1px soli
 .qa{background:var(--warnT);border-radius:12px;padding:10px 12px;font-size:14px;display:grid;gap:4px;margin:8px 0;text-align:left}
 .backupcodes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .backupcodes code{font:600 17px ui-monospace,Menlo,monospace;text-align:center;padding:8px;border-radius:10px;background:var(--surf);letter-spacing:.05em}
+
+.login .tagline { margin: -6px 0 14px; font-size: 18px; font-weight: 700; color: var(--green); }

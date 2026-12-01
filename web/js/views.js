@@ -1630,6 +1630,7 @@ export function viewConnect() {
   } },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
     h("h1", {}, "Bienvenue sur MemoDoc"),
+    h("p", { class: "tagline" }, "Ta famille sur une appli."),
     h("p", {}, "Tapez l'adresse du MemoDoc de votre famille. Le chef de famille vous l'a envoyée avec votre invitation."),
     h("label", { class: "lbl", for: "srv" }, "Adresse"), url,
     err, h("button", { class: "btn", type: "submit" }, "Continuer"),
