@@ -1,7 +1,7 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796085169";
-import { errBox, h, icon, initials } from "./ui.js?v=1796085169";
-import * as V from "./views.js?v=1796085169";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796085260";
+import { errBox, h, icon, initials } from "./ui.js?v=1796085260";
+import * as V from "./views.js?v=1796085260";
 
 const app = document.getElementById("app");
 

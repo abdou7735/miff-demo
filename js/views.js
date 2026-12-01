@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796085169";
-import { openScanner } from "./scanner.js?v=1796085169";
-import { drawTree, familyView } from "./tree.js?v=1796085169";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796085169";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796085169";
+import { api } from "./api.js?v=1796085260";
+import { openScanner } from "./scanner.js?v=1796085260";
+import { drawTree, familyView } from "./tree.js?v=1796085260";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796085260";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796085260";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1439,7 +1439,7 @@ export async function viewStorage() {
 export const appLink = (hash) => location.href.split("#")[0] + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796085169")).default;
+  const qrcode = (await import("./qrcode.js?v=1796085260")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1630,6 +1630,7 @@ export function viewConnect() {
   } },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
     h("h1", {}, "Bienvenue sur MemoDoc"),
+    h("p", { class: "tagline" }, "Ta famille sur une appli."),
     h("p", {}, "Tapez l'adresse du MemoDoc de votre famille. Le chef de famille vous l'a envoyée avec votre invitation."),
     h("label", { class: "lbl", for: "srv" }, "Adresse"), url,
     err, h("button", { class: "btn", type: "submit" }, "Continuer"),
