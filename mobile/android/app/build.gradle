@@ -8,8 +8,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Numéro de version : donné par la construction automatique (chaque envoi au store doit être plus grand).
-        versionCode (System.getenv("MEMODOC_VERSION_CODE") ?: "1").toInteger()
-        versionName System.getenv("MEMODOC_VERSION_NAME") ?: "1.0"
+        versionCode = Integer.parseInt(System.getenv("MEMODOC_VERSION_CODE") ?: "1")
+        versionName = (System.getenv("MEMODOC_VERSION_NAME") ?: "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -23,7 +23,7 @@ android {
             if (System.getenv("MEMODOC_KEYSTORE")) {
                 storeFile file(System.getenv("MEMODOC_KEYSTORE"))
                 storePassword System.getenv("MEMODOC_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("MEMODOC_KEY_ALIAS") ?: "memodoc"
+                keyAlias = (System.getenv("MEMODOC_KEY_ALIAS") ?: "memodoc")
                 keyPassword System.getenv("MEMODOC_KEYSTORE_PASSWORD")
             }
         }
