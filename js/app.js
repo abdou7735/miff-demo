@@ -1,7 +1,7 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796086423";
-import { errBox, h, icon, initials } from "./ui.js?v=1796086423";
-import * as V from "./views.js?v=1796086423";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796088552";
+import { errBox, h, icon, initials } from "./ui.js?v=1796088552";
+import * as V from "./views.js?v=1796088552";
 
 const app = document.getElementById("app");
 
@@ -21,6 +21,7 @@ const ROUTES = [
   [/^#\/reglages$/, "Réglages", "reglages", () => V.viewSettings()],
   [/^#\/stockage$/, "Stockage", "reglages", () => V.viewStorage(), "#/reglages"],
   [/^#\/automatisations$/, "Automatisations", "reglages", () => V.viewAutos(), "#/reglages"],
+  [/^#\/ajouter-famille$/, "Ajouter ma famille", "reglages", () => V.viewAddFamily(), "#/arbre"],
   [/^#\/comptes$/, "Comptes et mots de passe", "reglages", () => V.viewAccountsProvider(), "#/reglages"],
   [/^#\/demenager$/, "Déménager MemoDoc", "reglages", () => V.viewMove(), "#/reglages"],
   [/^#\/chat$/, "Discussions", "chat", () => V.viewChats()],
@@ -71,7 +72,8 @@ async function route() {
     h("div", { class: "topr" },
       h("a", { class: "bell", href: "#/notifications", "aria-label": "Notifications" }, icon("bell"), h("i", { class: "dot", "data-badge": "notifs", hidden: true })),
       h("a", { class: "me", href: "#/reglages", "aria-label": "Mes réglages" }, me.member.first_name, me.member.photo ? h("span", { class: "av self pic", style: `background-image:url("${media(me.member.photo)}")` }) : h("span", { class: "av self" }, initials(me.member)))));
-  app.replaceChildren(header, ...(window.MIFF_DEMO ? [h("div", { class: "demobar" }, "Démo : oncles, cousins et documents inventés. Données gardées sur cet appareil.")] : []), main, tabs(tab));
+  const temp = me.must_change ? [h("a", { class: "demobar", href: "#/reglages", style: "display:block;text-decoration:none" }, "🔑 Vous utilisez un mot de passe provisoire : touchez ici, puis « Changer mon mot de passe ».")] : [];
+  app.replaceChildren(header, ...(window.MIFF_DEMO ? [h("div", { class: "demobar" }, "Démo : oncles, cousins et documents inventés. Données gardées sur cet appareil.")] : []), ...temp, main, tabs(tab));
   try {
     const content = await fn(m);
     if (id !== renderId) return;

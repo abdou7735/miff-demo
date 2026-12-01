@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796086423";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796086423";
-import { makeSeedPages, SEED } from "./seed.js?v=1796086423";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796088552";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796088552";
+import { makeSeedPages, SEED } from "./seed.js?v=1796088552";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -610,6 +610,35 @@ export async function handle(method, url, body) {
     if (path === "/api/storage/test") { check(body); await new Promise((r) => setTimeout(r, 600)); return body.kind === "local" ? { ok: true, free_gb: 1840.5 } : { ok: true }; }
     if (path === "/api/storage" && method === "PUT") { check(body); db.storage.kind = body.kind; db.storage.cfg = body.cfg || {}; save(); return { ok: true }; }
     if (path === "/api/storage/backup") { db.storage.last_backup = new Date().toISOString().slice(0, 19); save(); return { name: "sauvegarde/miff-" + db.storage.last_backup.slice(0, 10) + ".db" }; }
+  }
+  // ---------------------------------------------------------- Ajout rapide de la famille (démo)
+  if (path === "/api/family/quick" && method === "POST") {
+    if (!user.is_admin) fail(403, "Réservé au chef de famille.");
+    const REL = { father: ["M", "Père"], mother: ["F", "Mère"], brother: ["M", "Frère"], sister: ["F", "Sœur"], son: ["M", "Fils"], daughter: ["F", "Fille"], husband: ["M", "Époux"], wife: ["F", "Épouse"] };
+    if (!REL[body.relation]) fail(400, "Lien de parenté inconnu.");
+    if (!String(body.first_name || "").trim()) fail(400, "Le prénom est obligatoire.");
+    const [sex, label] = REL[body.relation];
+    const me = db.members.find((x) => x.id === user.member_id);
+    const nm = { id: nextId("members"), first_name: body.first_name.trim(), last_name: (body.last_name || "").trim(), sex, deceased: !!body.deceased, birth_name: "", birth_place: "", death_date: "", notes: "", birth_date: "", father_id: null, mother_id: null };
+    if (body.relation === "father" || body.relation === "mother") {
+      const col = body.relation === "father" ? "father_id" : "mother_id";
+      if (me[col]) fail(400, `Vous avez déjà ${col === "father_id" ? "un père" : "une mère"} dans l'arbre : modifiez sa fiche.`);
+      db.members.push(nm); me[col] = nm.id;
+    } else {
+      if (["brother", "sister"].includes(body.relation)) { nm.father_id = me.father_id; nm.mother_id = me.mother_id; }
+      if (["son", "daughter"].includes(body.relation)) { if (me.sex === "F") nm.mother_id = me.id; else nm.father_id = me.id; }
+      db.members.push(nm);
+      if (["husband", "wife"].includes(body.relation)) db.unions.push({ id: nextId("unions"), a_id: me.id, b_id: nm.id });
+    }
+    const out = { member_id: nm.id, first_name: nm.first_name, last_name: nm.last_name, label, deceased: nm.deceased };
+    if (body.account && !body.deceased) {
+      const base = nm.first_name.normalize("NFKD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "membre";
+      let un = base; while (db.users.some((x) => x.username === un)) un = base + (100 + Math.floor(Math.random() * 900));
+      const pw = ["soleil", "baobab", "corail", "jasmin", "vanille"][Math.floor(Math.random() * 5)] + "-" + (1000 + Math.floor(Math.random() * 9000));
+      db.users.push({ id: nextId("users"), member_id: nm.id, username: un, password: pw, is_admin: false, default_visibility: "" });
+      Object.assign(out, { username: un, password: pw });
+    }
+    save(); return out;
   }
   // ---------------------------------------------------------- Comptes et mots de passe, adresse mail, déménagement (simulés)
   if (path.startsWith("/api/auth-provider")) {
