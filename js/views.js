@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796089522";
-import { openScanner } from "./scanner.js?v=1796089522";
-import { drawTree, familyView } from "./tree.js?v=1796089522";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796089522";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796089522";
+import { api } from "./api.js?v=1796089774";
+import { openScanner } from "./scanner.js?v=1796089774";
+import { drawTree, familyView } from "./tree.js?v=1796089774";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796089774";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796089774";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -853,6 +853,7 @@ export async function viewSettings() {
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "👪 Ajouter ma famille"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Ajout rapide (avec comptes provisoires), fiche complète, ou lien à envoyer.")) : null,
+    me.is_admin ? await joinCodeCard() : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/comptes" }, h("h3", { style: "margin:0" }, "🔑 Comptes et mots de passe"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Sur MemoDoc ou chez Supabase (avec « mot de passe oublié » par mail).")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/demenager" }, h("h3", { style: "margin:0" }, "📦 Déménager MemoDoc"),
@@ -875,8 +876,7 @@ export async function viewSettings() {
     const accs = await api.get("/api/accounts");
     const without = state.members.filter((m) => !m.has_account && !m.deceased && !m.death_date);
     out.push(h("h2", {}, "Faire entrer la famille"),
-      h("p", { class: "small muted", style: "margin:0" }, "Deux façons : une invitation personnelle (fiche de la personne › « Inviter »), ou le code famille ci-dessous."),
-      await joinCodeCard(),
+      h("p", { class: "small muted", style: "margin:0" }, "Trois façons : le lien pour rejoindre la famille (en haut de cette page), l'ajout rapide, ou une invitation personnelle (fiche de la personne › « Inviter »)."),
       h("h2", {}, "Comptes de la famille"),
       h("p", { class: "small muted", style: "margin:0" }, "Les chefs de famille invitent, acceptent les nouveaux et gèrent les comptes. Nommez-en un par branche (une tante, un oncle, la belle-famille…)."),
       h("div", { class: "card" }, accs.map((a) => h("div", { class: "set acct" }, h("span", {}, `${a.first_name} ${a.last_name}`.trim(), " ", h("small", { class: "muted" }, `· ${a.username}`)),
@@ -1454,10 +1454,11 @@ export async function viewStorage() {
 
 // ================================================================ Rejoindre la famille, chefs de famille, QR code
 
-export const appLink = (hash) => location.href.split("#")[0] + hash;
+// Dans l'appli téléphone, l'adresse à partager est celle du serveur de la famille, pas celle de l'appli.
+export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796089522")).default;
+  const qrcode = (await import("./qrcode.js?v=1796089774")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1531,19 +1532,24 @@ async function joinCodeCard() {
   const c = await api.get("/api/join-code");
   const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
   const set = async (b) => { await api.put("/api/join-code", b); rerender(); };
-  if (!c.enabled) return h("div", { class: "card" }, h("h3", {}, "🔑 Code famille"), h("p", { class: "small muted" }, "Le code est désactivé : on ne peut rejoindre la famille qu'avec une invitation personnelle."),
-    h("button", { class: "btn sec", onclick: () => set({ enabled: true }) }, "Activer le code famille"));
+  const title = h("h3", {}, "🔗 Lien pour rejoindre la famille");
+  const how = h("p", { class: "small muted", style: "margin:0 0 8px" }, "La personne ouvre le lien, crée son compte (identifiant, mot de passe, photo de sa pièce d'identité et de son visage) et dit qui elle est. Un chef de famille accepte, refuse ou pose une question.");
+  if (!c.enabled) return h("div", { class: "card" }, title, how,
+    h("button", { class: "btn", onclick: () => set({ enabled: true }) }, "Créer le lien"));
   const link = appLink(`#/rejoindre/${c.code}`);
-  const text = `Rejoins la famille sur MemoDoc ! Ouvre ce lien : ${link} (code famille : ${c.code})`;
-  return h("div", { class: "card" }, h("h3", {}, "🔑 Code famille"),
-    h("p", { class: "small muted", style: "margin:0" }, "Envoyez ce code à la famille. Chacun dit qui il est, et un chef de famille accepte ou refuse."),
-    h("div", { class: "joincode" }, c.code),
-    await qrBox(link, "QR code pour rejoindre la famille"),
-    h("a", { class: "btn", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"),
-    h("button", { class: "btn sec", onclick: () => navigator.clipboard?.writeText(text).then(() => toast("Copié")) }, "Copier le message"),
+  const text = `Rejoins la famille sur MemoDoc ! Ouvre ce lien pour créer ton compte : ${link}`;
+  const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { toast("Appuyez longuement sur le lien pour le copier"); } };
+  return h("div", { class: "card" }, title, how,
+    h("a", { class: "joinlink", href: link, onclick: (e) => { e.preventDefault(); copy(link, "Lien copié"); } }, link),
+    navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer le lien") : null,
+    h("a", { class: navigator.share ? "btn sec" : "btn", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"),
+    h("button", { class: "btn sec", onclick: () => copy(link, "Lien copié") }, "Copier le lien"),
+    h("details", { style: "margin-top:8px" }, h("summary", { class: "small" }, "QR code et code famille"),
+      await qrBox(link, "QR code pour rejoindre la famille"),
+      h("p", { class: "small muted" }, "Code famille, à taper dans l'appli : ", h("b", {}, c.code))),
     h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:6px" },
-      h("button", { class: "chip", onclick: async () => { if (await ask("Créer un nouveau code ? L'ancien ne marchera plus.")) set({ enabled: true, regenerate: true }); } }, "Nouveau code"),
-      h("button", { class: "chip", onclick: async () => { if (await ask("Désactiver le code famille ?")) set({ enabled: false }); } }, "Désactiver")));
+      h("button", { class: "chip", onclick: async () => { if (await ask("Créer un nouveau lien ? L'ancien ne marchera plus.")) set({ enabled: true, regenerate: true }); } }, "Nouveau lien"),
+      h("button", { class: "chip", onclick: async () => { if (await ask("Désactiver le lien ? Plus personne ne pourra demander à rejoindre la famille avec.")) set({ enabled: false }); } }, "Désactiver")));
 }
 
 function photoPick(kind, title, hint, facing) {
@@ -1887,8 +1893,6 @@ export async function viewAddFamily() {
         h("button", { class: "chip", onclick: () => editPerson(null, { parent_of: me.id }) }, "+ Un parent"),
         h("button", { class: "chip", onclick: () => editPerson(null, { sibling_of: me.id }) }, "+ Un frère ou une sœur"),
         h("button", { class: "chip", onclick: () => editPerson(null, { spouse_of: me.id }) }, "+ Époux / épouse"))),
-    h("div", { class: "card" }, h("h3", {}, "🔗 Envoyer un lien"),
-      h("p", { class: "small muted", style: "margin:0" }, "La personne remplit elle-même sa fiche, avec une photo de sa pièce d'identité et une photo de son visage. Vous acceptez, refusez ou demandez plus d'infos.")),
     await joinCodeCard(),
     h("a", { class: "btn sec", href: "#/arbre", style: "margin-top:8px" }, "Terminé, voir l'arbre"),
   ];

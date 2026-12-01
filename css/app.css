@@ -381,3 +381,4 @@ a.card.autolink{display:block;color:inherit;text-decoration:none;border:1px soli
 .login .tagline { margin: -6px 0 14px; font-size: 18px; font-weight: 700; color: var(--green); }
 .acctnew{display:flex;flex-direction:column;gap:4px;flex:1 1 100%}
 .codeline{line-height:1.4}
+.joinlink{display:block;padding:10px 12px;margin:0 0 8px;border-radius:12px;background:#eef5f1;color:var(--green);font-weight:600;word-break:break-all;user-select:all;text-decoration:none}
