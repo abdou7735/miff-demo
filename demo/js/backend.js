@@ -230,9 +230,23 @@ function allowed(ownerMember, targets, tree) {
 const nowS = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 function isMinor(m) { if (!m?.birth_date) return false; const b = new Date(m.birth_date); const t = new Date(); t.setFullYear(t.getFullYear() - 18); return b > t; }
 function grantFor(user, d) { const n = nowS(); return db.grants.find((g) => g.doc_id === d.id && g.member_id === user.member_id && (!g.until || g.until > n)); }
+// Enfant trop jeune pour un compte : sa fiche et ses papiers sont pour la génération de celui qui l'a créé et celle de ses parents.
+function isChild(m) { return !!m?.child && !db.users.some((u) => u.member_id === m.id); }
+function caresFor(user, m, tree) {
+  if (!isChild(m)) return false;
+  if (user.is_admin) return true;
+  const gens = tree.generations(), g = gens.get(m.id) || 0;
+  const base = m.guardian_id ? (gens.get(m.guardian_id) ?? g - 1) : g - 1;
+  const mine = gens.get(user.member_id);
+  return mine === base || mine === base - 1 || tree.parents(m.id).has(user.member_id) || tree.siblings(m.id).has(user.member_id) || m.guardian_id === user.member_id;
+}
 function canView(user, d, tree) {
   if (d.owner_user_id === user.id) return true;
+  if (d.review) return false;
   if (d.person_id && d.person_id === user.member_id) return true;
+  const p = d.person_id ? tree.m.get(d.person_id) : null;
+  if (p && p.deceased) return true;
+  if (p && caresFor(user, p, tree)) return true;
   if (d.person_id && tree.parents(d.person_id).has(user.member_id) && isMinor(tree.m.get(d.person_id))) return true;
   if (grantFor(user, d)) return true;
   if (d.visibility === "family") return true;
@@ -245,9 +259,16 @@ function canView(user, d, tree) {
 
 const INFO_FIELDS = ["birth_date", "birth_place", "city", "job", "phone", "email", "notes"];
 const privOf = (m) => (m.private_fields ?? ["phone", "email"]).filter((f) => INFO_FIELDS.includes(f));
+function seesAll(user, m, tree, accs) {
+  if (user.is_admin || m.id === user.member_id || m.deceased) return true;
+  if (isChild(m)) return caresFor(user, m, tree);
+  return !accs.has(m.id);
+}
 function memberPublic(m, tree, me, gens, accs, viewer) {
   const d = { phone: "", email: "", city: "", job: "", ...m, private_fields: privOf(m), spouses: [...tree.spouses(m.id)].sort((a, b) => a - b), generation: gens.get(m.id) || 0, relation: tree.relation(me, m.id), has_account: accs.has(m.id) };
-  if (viewer && !(viewer.is_admin || m.id === viewer.member_id || !accs.has(m.id))) {
+  d.child = isChild(m);
+  if (viewer && !seesAll(viewer, m, tree, accs)) {
+    if (d.child) d.private_fields = INFO_FIELDS.filter((f) => m[f]);
     d.hidden_count = d.private_fields.filter((f) => m[f]).length;
     for (const f of d.private_fields) d[f] = "";
     d.private_fields = [];
@@ -407,6 +428,11 @@ export async function handle(method, url, body) {
     const jr = (db.join?.requests || []).find((r) => ["pending", "info"].includes(r.status) && r.username === (body.username || "").trim() && r.password === body.password);
     if (!usr && jr) fail(403, jr.status === "info" ? "Un chef de famille vous pose une question avant d'accepter votre demande." : "Votre demande pour rejoindre la famille attend l'accord d'un chef de famille.");
     if (!usr || usr.password !== body.password) fail(401, "Identifiant ou mot de passe incorrect.");
+    if (usr.first_code) {
+      if (!String(body.code || "").trim()) fail(428, "Première connexion : tapez le code de sécurité à 6 chiffres que vous a donné votre chef de famille.");
+      if (String(body.code).trim() !== usr.first_code) fail(401, "Code de sécurité incorrect. Demandez-le à votre chef de famille.");
+      usr.first_code = ""; save();
+    }
     if (usr.twofa?.enabled) {
       if (!String(body.code || "").trim()) fail(428, "Tapez le code à 6 chiffres de votre appli d'authentification.");
       if (!(await totpCheck(usr, body.code))) fail(401, "Code incorrect.");
@@ -583,7 +609,8 @@ export async function handle(method, url, body) {
     const id = nextId("members");
     db.members.push({ id, first_name: body.first_name.trim(), last_name: (body.last_name || "").trim(), birth_name: body.birth_name || "", sex: body.sex || "", birth_date: body.birth_date || "",
       birth_place: body.birth_place || "", death_date: body.death_date || "", deceased: !!(body.deceased || body.death_date), notes: body.notes || "", father_id, mother_id,
-      phone: (body.phone || "").trim(), email: (body.email || "").trim(), city: (body.city || "").trim(), job: (body.job || "").trim(), private_fields: body.private_fields || ["phone", "email"] });
+      phone: (body.phone || "").trim(), email: (body.email || "").trim(), city: (body.city || "").trim(), job: (body.job || "").trim(), private_fields: body.private_fields || ["phone", "email"],
+      child: !!body.child && !body.deceased, guardian_id: body.child ? user.member_id : null });
     if (body.spouse_of) db.unions.push({ id: nextId("unions"), a_id: body.spouse_of, b_id: id });
     if (body.parent_of) {
       const c = db.members.find((x) => x.id === body.parent_of); const col = body.sex === "F" ? "mother_id" : "father_id";
@@ -612,6 +639,14 @@ export async function handle(method, url, body) {
     if (path === "/api/storage/backup") { db.storage.last_backup = new Date().toISOString().slice(0, 19); save(); return { name: "sauvegarde/miff-" + db.storage.last_backup.slice(0, 10) + ".db" }; }
   }
   // ---------------------------------------------------------- Ajout rapide de la famille (démo)
+  function demoAccount(nm) {
+    const base = nm.first_name.normalize("NFKD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "membre";
+    let un = base; while (db.users.some((x) => x.username === un)) un = base + (100 + Math.floor(Math.random() * 900));
+    const pw = ["soleil", "baobab", "corail", "jasmin", "vanille"][Math.floor(Math.random() * 5)] + "-" + (1000 + Math.floor(Math.random() * 9000));
+    const code = String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
+    db.users.push({ id: nextId("users"), member_id: nm.id, username: un, password: pw, is_admin: false, default_visibility: "", first_code: code, must_change: true });
+    return { username: un, password: pw, code };
+  }
   if (path === "/api/family/quick" && method === "POST") {
     if (!user.is_admin) fail(403, "Réservé au chef de famille.");
     const REL = { father: ["M", "Père"], mother: ["F", "Mère"], brother: ["M", "Frère"], sister: ["F", "Sœur"], son: ["M", "Fils"], daughter: ["F", "Fille"], husband: ["M", "Époux"], wife: ["F", "Épouse"] };
@@ -630,15 +665,18 @@ export async function handle(method, url, body) {
       db.members.push(nm);
       if (["husband", "wife"].includes(body.relation)) db.unions.push({ id: nextId("unions"), a_id: me.id, b_id: nm.id });
     }
-    const out = { member_id: nm.id, first_name: nm.first_name, last_name: nm.last_name, label, deceased: nm.deceased };
-    if (body.account && !body.deceased) {
-      const base = nm.first_name.normalize("NFKD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "membre";
-      let un = base; while (db.users.some((x) => x.username === un)) un = base + (100 + Math.floor(Math.random() * 900));
-      const pw = ["soleil", "baobab", "corail", "jasmin", "vanille"][Math.floor(Math.random() * 5)] + "-" + (1000 + Math.floor(Math.random() * 9000));
-      db.users.push({ id: nextId("users"), member_id: nm.id, username: un, password: pw, is_admin: false, default_visibility: "" });
-      Object.assign(out, { username: un, password: pw });
-    }
+    nm.child = !!body.child && !body.deceased;
+    if (nm.child) nm.guardian_id = me.id;
+    const out = { member_id: nm.id, first_name: nm.first_name, last_name: nm.last_name, label, deceased: nm.deceased, child: nm.child };
+    if (body.account && !body.deceased && !nm.child) Object.assign(out, demoAccount(nm));
     save(); return out;
+  }
+  if (R(/^\/api\/family\/(\d+)\/account$/) && method === "POST") {
+    if (!user.is_admin) fail(403, "Réservé au chef de famille.");
+    const nm = db.members.find((x) => x.id === Number(m[1]));
+    if (!nm || nm.deceased) fail(404, "Personne introuvable");
+    if (db.users.some((x) => x.member_id === nm.id)) fail(400, "Cette personne a déjà un compte.");
+    nm.child = false; const out = demoAccount(nm); save(); return out;
   }
   // ---------------------------------------------------------- Comptes et mots de passe, adresse mail, déménagement (simulés)
   if (path.startsWith("/api/auth-provider")) {
@@ -678,7 +716,7 @@ export async function handle(method, url, body) {
     db.mailboxes ||= {}; db.mailboxes[user.id] = { address: a, host: "démo", last_check: "", error: "" }; save(); return db.mailboxes[user.id];
   }
   if (path === "/api/mailbox" && method === "DELETE") { db.mailboxes ||= {}; delete db.mailboxes[user.id]; save(); return { ok: true }; }
-  if (path === "/api/mailbox/check" && method === "POST") {
+  if ((path === "/api/mailbox/check" || path === "/api/mailbox/history") && method === "POST") {
     // Démo : pour chaque automatisation, on fait comme si le mail du mois venait d'arriver.
     const mb = (db.mailboxes ||= {})[user.id]; if (!mb) fail(400, "Reliez d'abord votre boîte mail.");
     const month = new Date().toISOString().slice(0, 7); let filed = 0;
@@ -712,7 +750,24 @@ export async function handle(method, url, body) {
     const fo = db.folders.find((x) => x.id === sg.folder_id), par = db.folders.find((x) => x.id === fo?.parent_id);
     const who = db.members.find((x) => x.id === sg.person_id);
     const visTxt = { private: "visible par vous seulement", family: "visible par toute la famille", custom: "visible par les personnes choisies" }[sg.visibility.visibility] || "";
-    return { id: r.id, reply: `✅ Rangé dans ${par ? par.name + " › " : ""}${fo?.name || ""} : « ${caption || sg.title} »${who ? ` (${who.first_name})` : ""}, ${visTxt}.` };
+    // À vérifier : privé tant que la personne n'a pas confirmé.
+    const doc = db.docs.find((x) => x.id === r.id);
+    Object.assign(doc, { review: true, suggested: { visibility: doc.visibility, targets: doc.targets || [] }, visibility: "private", targets: [] }); save();
+    const left = db.docs.filter((x) => x.owner_user_id === user.id && x.review).length;
+    return { id: r.id, reply: `📥 Bien reçu : « ${caption || sg.title} »${who ? ` (${who.first_name})` : ""}, proposé dans ${par ? par.name + " › " : ""}${fo?.name || ""}, ${visTxt}. Il reste privé tant que vous ne l'avez pas vérifié (${left} à vérifier).` };
+  }
+  if (path === "/api/review" && method === "GET")
+    return db.docs.filter((x) => x.owner_user_id === user.id && x.review).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((x) => ({ ...docPublic(x, user), suggested: x.suggested || {} }));
+  if (path === "/api/review-all" && method === "POST") {
+    const mine = db.docs.filter((x) => x.owner_user_id === user.id && x.review);
+    for (const x of mine) Object.assign(x, { review: false, visibility: x.suggested?.visibility || "private", targets: x.suggested?.targets || [] });
+    save(); return { ok: true, confirmed: mine.length };
+  }
+  if (R(/^\/api\/review\/(\d+)$/) && method === "POST") {
+    const x = db.docs.find((y) => y.id === Number(m[1]) && y.owner_user_id === user.id && y.review); if (!x) fail(404, "Document introuvable");
+    Object.assign(x, { review: false, title: (body.title || x.title).trim() || "Document", folder_id: body.folder_id || x.folder_id,
+      person_id: body.person_id === undefined ? x.person_id : body.person_id, visibility: body.visibility || x.suggested?.visibility || "private", targets: cleanTargets(body.targets || []) });
+    save(); return { ok: true, left: db.docs.filter((y) => y.owner_user_id === user.id && y.review).length };
   }
   if (path === "/api/expiring") {
     const lim = new Date(Date.now() + 120 * 86400000).toISOString().slice(0, 10);
@@ -733,12 +788,13 @@ export async function handle(method, url, body) {
     const id = Number(m[1]); const x = db.members.find((y) => y.id === id); if (!x) fail(404, "Personne introuvable");
     if (method === "GET") {
       const gens = tree.generations();
-      const docs = db.docs.filter((d) => d.person_id === id && (canView(user, d, tree) || !d.hidden)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((d) => canView(user, d, tree) ? docPublic(d, user) : lockedPublic(d, user));
+      const docs = db.docs.filter((d) => d.person_id === id && (canView(user, d, tree) || (!d.hidden && !isChild(x)))).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((d) => canView(user, d, tree) ? docPublic(d, user) : lockedPublic(d, user));
       return { ...memberPublic(x, tree, user.member_id, gens, accs, user), parents: [...tree.parents(id)], children: [...tree.children(id)], siblings: [...tree.siblings(id)], documents: docs,
-        can_edit: user.is_admin || id === user.member_id || !accs.has(id) };
+        can_edit: seesAll(user, x, tree, accs) };
     }
     if (method === "PATCH") {
-      if (!(user.is_admin || id === user.member_id || !accs.has(id))) fail(403, "Seule cette personne ou l'administrateur peut modifier sa fiche.");
+      if (!seesAll(user, x, tree, accs)) fail(403, "Seule cette personne, ceux qui s'en occupent ou l'administrateur peuvent modifier sa fiche.");
+      if (body.child !== undefined) { x.child = !!body.child && !body.deceased; if (x.child && !x.guardian_id) x.guardian_id = user.member_id; }
       Object.assign(x, { first_name: body.first_name, last_name: body.last_name, birth_name: body.birth_name, sex: body.sex, birth_date: body.birth_date, birth_place: body.birth_place,
         death_date: body.death_date, deceased: !!(body.deceased || body.death_date), notes: body.notes, father_id: body.father_id, mother_id: body.mother_id,
         phone: (body.phone || "").trim(), email: (body.email || "").trim(), city: (body.city || "").trim(), job: (body.job || "").trim(),
@@ -756,7 +812,7 @@ export async function handle(method, url, body) {
 
   // Dossiers et documents
   const visible = () => db.docs.filter((d) => canView(user, d, tree));
-  const lockedDocs = () => db.docs.filter((d) => !d.hidden && !canView(user, d, tree));
+  const lockedDocs = () => db.docs.filter((d) => !d.hidden && !d.review && !canView(user, d, tree) && !isChild(tree.m.get(d.person_id)));
   if (path === "/api/folders") {
     const gens = tree.generations();
     let docs = visible();

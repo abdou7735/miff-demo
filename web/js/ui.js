@@ -129,10 +129,10 @@ export async function squareJpeg(file, size = 320) {
 }
 
 // Réduit une photo (sans la recadrer) : plus légère à envoyer, toujours lisible.
-export async function fitJpeg(file, max = 1400) {
+export async function fitJpeg(file, max = 2400) {
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => createImageBitmap(file));
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
-  return await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.85));
+  return await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.92));
 }

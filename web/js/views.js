@@ -43,7 +43,7 @@ async function whatsappCard() {
       try {
         const fd = new FormData(); fd.append("file", f, f.name); fd.append("caption", caption.value);
         const r = await api.form("/api/whatsapp/simulate", fd);
-        wait.replaceChildren(r.reply, h("div", {}, h("a", { href: `#/document/${r.id}` }, "Voir le document")));
+        wait.replaceChildren(r.reply, h("div", {}, h("a", { href: "#/a-verifier" }, "Vérifier maintenant")));
       } catch (e) { wait.textContent = "❌ " + e.message; }
       file.value = ""; caption.value = "";
     };
@@ -133,13 +133,18 @@ export function viewLogin() {
   const u = h("input", { class: "field", autocomplete: "username", autocapitalize: "none", id: "u" });
   const p = h("input", { class: "field", type: "password", autocomplete: "current-password", id: "p" });
   const code = h("input", { class: "field", id: "otp", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "123 456" });
-  const codeBox = h("div", { hidden: true }, h("label", { class: "lbl", for: "otp" }, "Code de l'appli d'authentification"), code,
-    h("p", { class: "small muted", style: "margin:4px 0 0" }, "Téléphone perdu ? Tapez un code de secours, ou demandez à un autre chef de famille de débloquer votre compte."));
+  const codeLbl = h("label", { class: "lbl", for: "otp" }, "Code de l'appli d'authentification");
+  const codeHelp = h("p", { class: "small muted", style: "margin:4px 0 0" }, "Téléphone perdu ? Tapez un code de secours, ou demandez à un autre chef de famille de débloquer votre compte.");
+  const codeBox = h("div", { hidden: true }, codeLbl, code, codeHelp);
   const go = async (e) => {
     e.preventDefault(); err.replaceChildren();
     try { await api.post("/api/login", { username: u.value, password: p.value, code: code.value }); location.hash = "#/arbre"; location.reload(); }
     catch (x) {
-      if (x.status === 428) { codeBox.hidden = false; code.focus(); err.replaceChildren(h("div", { class: "hint" }, x.message)); return; }
+      if (x.status === 428) {
+        const first = /Première connexion/.test(x.message);
+        codeLbl.textContent = first ? "Code de sécurité (donné par votre chef de famille)" : "Code de l'appli d'authentification";
+        codeHelp.hidden = first;
+        codeBox.hidden = false; code.focus(); err.replaceChildren(h("div", { class: "hint" }, x.message)); return; }
       err.replaceChildren(errBox(x));
       if (x.status === 403) {
         const st = await api.post("/api/join-status", { username: u.value, password: p.value }).catch(() => null);
@@ -408,14 +413,24 @@ export async function viewPerson(id) {
     h("button", { class: "btn sec", onclick: () => editPerson(null, { parent_of: p.id }) }, "+ Parent"),
     h("button", { class: "btn sec", onclick: () => editPerson(null, { spouse_of: p.id }) }, "+ Conjoint"),
     h("button", { class: "btn sec", onclick: () => editPerson(null, childDefaults(p)) }, "+ Enfant")));
-  if (state.me.is_admin && !p.has_account) actions.push(h("button", { class: "btn", onclick: () => inviteSheet(p) }, `Inviter ${p.first_name} sur MemoDoc`));
+  if (state.me.is_admin && !p.has_account && p.child) actions.push(h("button", { class: "btn", onclick: async () => {
+    if (!await ask(`${p.first_name} est assez grand pour avoir son compte ? Sa fiche deviendra la sienne.`)) return;
+    try {
+      const r = await api.post(`/api/family/${p.id}/account`, {});
+      const text = `Bienvenue sur MemoDoc ! Adresse : ${location.origin}/ · Identifiant : ${r.username} · Mot de passe provisoire : ${r.password}. Je te donne le code de sécurité à part.`;
+      const btn = navigator.share ? h("button", { class: "chip", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer")
+        : h("button", { class: "chip", onclick: async () => { await navigator.clipboard?.writeText(text); toast("Copié"); } }, "Copier");
+      sheet(h("div", {}, h("h2", {}, `Le compte de ${p.first_name}`), accountBox(r, btn)));
+    } catch (e) { toast(e.message); }
+  } }, `Créer le compte de ${p.first_name} (il a grandi)`));
+  else if (state.me.is_admin && !p.has_account && !p.deceased) actions.push(h("button", { class: "btn", onclick: () => inviteSheet(p) }, `Inviter ${p.first_name} sur MemoDoc`));
   if (state.me.is_admin && !p.has_account) actions.push(h("button", { class: "btn danger", onclick: async () => {
     if (!await ask(`Retirer ${p.first_name} de l'arbre ?`)) return;
     try { await api.del(`/api/members/${p.id}`); toast("Personne retirée"); location.hash = "#/arbre"; } catch (e) { toast(e.message); }
   } }, "Retirer de l'arbre"));
   return [
     h("div", { class: "prof" }, p.can_edit ? h("button", { class: "avbtn", "aria-label": "Changer la photo", onclick: () => photoSheet(p) }, av(p, "big"), h("span", { class: "avedit" }, "📷")) : av(p, "big"), h("div", {}, h("h2", {}, fullName(p)),
-      h("div", { class: "muted" }, [p.relation, years(p), p.has_account ? "a un compte" : "pas encore de compte"].filter(Boolean).join(" · ")))),
+      h("div", { class: "muted" }, [p.relation, years(p), p.has_account ? "a un compte" : p.child ? "enfant · fiche gérée par la famille proche" : p.deceased ? null : "pas encore de compte"].filter(Boolean).join(" · ")))),
     infos.length ? h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" }, infos)) : null,
     p.notes ? h("div", { class: "hint" }, p.notes, lock("notes")) : null,
     !p.can_edit && p.hidden_count ? h("p", { class: "muted small" }, `🔒 ${p.first_name} garde ${p.hidden_count > 1 ? p.hidden_count + " infos" : "une info"} pour ${p.sex === "F" ? "elle" : "lui"}.`) : null,
@@ -488,6 +503,7 @@ function editPerson(p, preset = {}) {
     const body = {
       first_name: f.first_name.value, last_name: f.last_name.value, birth_name: f.birth_name.value, sex: f.sex.value,
       birth_date: f.birth_date.value, birth_place: f.birth_place.value, death_date: f.death_date.value, deceased: f.deceased.checked,
+      child: f.child ? f.child.checked && !f.deceased.checked : undefined,
       notes: f.notes.value, phone: f.phone.value, email: f.email.value, city: f.city.value, job: f.job.value,
       father_id: showParents ? (Number(f.father_id.value) || null) : p.father_id,
       mother_id: showParents ? (Number(f.mother_id.value) || null) : p.mother_id,
@@ -507,6 +523,8 @@ function editPerson(p, preset = {}) {
     field("city", "Ville où il ou elle habite"), field("job", "Métier"),
     field("phone", "Téléphone", { type: "tel" }), field("email", "E-mail", { type: "email" }),
     showParents ? [h("label", { class: "lbl", for: "e-father_id" }, "Père"), peopleSelect("father_id", "M"), h("label", { class: "lbl", for: "e-mother_id" }, "Mère"), peopleSelect("mother_id", "F")] : null,
+    p.has_account ? null : h("label", { class: "lbl" }, (f.child = h("input", { type: "checkbox", checked: !!p.child })),
+      "Enfant, trop jeune pour un compte ", h("small", { class: "muted" }, "(fiche et papiers gérés par votre génération et celle de vos parents)")),
     h("label", { class: "lbl" }, (f.deceased = h("input", { type: "checkbox", checked: !!p.deceased })), "Décédé(e)"),
     field("death_date", "Date de décès", { type: "date" }),
     h("label", { class: "lbl", for: "e-notes" }, "Notes, souvenirs"), (f.notes = h("textarea", { class: "field", id: "e-notes" }, p.notes || "")),
@@ -560,6 +578,32 @@ function expiryInfo(d) {
 }
 function expiryBadge(d) { const e = expiryInfo(d); return e ? h("span", { class: `badge ${e.cls}` }, e.short) : null; }
 
+/** Documents d'un dossier rangés par année, avec la date bien visible (quittances, factures, bulletins…). */
+function datedList(ds) {
+  const key = (d) => (d.year || d.created_at.slice(0, 10));
+  const groups = new Map();
+  for (const d of ds.slice().sort((a, b) => key(b).localeCompare(key(a)))) {
+    const y = d.locked ? "Privés" : key(d).slice(0, 4);
+    if (!groups.has(y)) groups.set(y, []);
+    groups.get(y).push(d);
+  }
+  return [...groups.entries()].map(([y, items]) => [h("div", { class: "yearhead" }, y), h("div", { class: "card", style: "margin-top:0" }, items.map(datedRow))]);
+}
+
+function dateTile(d) {
+  const m = (d.year || "").match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
+  if (!m || !m[2]) return h("span", { class: "dtile" }, h("b", {}, m ? m[1] : "—"), h("small", {}, m ? "année" : "sans date"));
+  const mo = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][Number(m[2]) - 1];
+  return h("span", { class: "dtile" }, h("b", {}, m[3] ? String(Number(m[3])) : mo), h("small", {}, m[3] ? `${mo} ${m[1]}` : m[1]));
+}
+
+function datedRow(d) {
+  if (d.locked) return docRow(d);
+  const meta = [d.person_name, !d.mine && d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ");
+  return h("a", { class: "doc dated", href: `#/document/${d.id}` }, dateTile(d),
+    h("span", {}, h("b", {}, d.title), meta ? h("span", { class: "m" }, meta) : null, h("br"), visBadge(d), " ", expiryBadge(d)));
+}
+
 function docRow(d) {
   if (d.locked) {
     const st = d.request?.status === "pending" ? "Demande envoyée" : d.request?.status === "refused" ? "Demande refusée" : "Demander l'accès";
@@ -568,7 +612,7 @@ function docRow(d) {
       h("span", {}, h("b", {}, d.title), h("span", { class: "m" }, [d.folder_name, d.person_name, d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ")), h("br"),
         h("span", { class: "badge b-private" }, "🔒 ", st)));
   }
-  const meta = [d.person_name, d.year, !d.mine && d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ");
+  const meta = [d.person_name, docDate(d.year), !d.mine && d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ");
   return h("a", { class: "doc", href: `#/document/${d.id}` },
     h("span", { class: "ic" }, "PDF"),
     h("span", {}, h("b", {}, d.title), h("span", { class: "m" }, [d.folder_name, meta].filter(Boolean).join(" · ")), h("br"), visBadge(d), " ", expiryBadge(d)));
@@ -600,33 +644,45 @@ export async function viewDocuments() {
         h("div", { class: "hint" }, "Les documents sont rangés automatiquement. Vous ne voyez que ceux qui vous sont partagés. Choisissez une génération pour ne voir que ses documents."));
     } else {
       const docs = await api.get(`/api/documents?scope=${state.docTab}&${gq}`);
-      box.replaceChildren(docs.length ? h("div", { class: "card" }, docs.map(docRow)) : h("div", { class: "empty" }, state.docTab === "mine" ? "Vous n'avez encore ajouté aucun document." : "Personne ne vous a encore partagé de document."));
+      if (!docs.length) { box.replaceChildren(h("div", { class: "empty" }, state.docTab === "mine" ? "Vous n'avez encore ajouté aucun document." : "Personne ne vous a encore partagé de document.")); return; }
+      // D'abord les dossiers (ex. « Quittances de loyer · 12 »), puis les documents dedans, du plus récent au plus ancien.
+      const byFolder = new Map();
+      for (const d of docs) { if (!byFolder.has(d.folder_id)) byFolder.set(d.folder_id, []); byFolder.get(d.folder_id).push(d); }
+      box.replaceChildren(h("div", { class: "card" }, [...byFolder.entries()].map(([fid, ds], i) =>
+        h("a", { class: "frow", href: `#/dossier/${fid}/${state.docTab}` }, folderIcon(i + 2),
+          h("span", {}, h("b", {}, ds[0].folder_name), h("small", {}, [ds[0].parent_folder_name, `dernier : ${docDate(ds[0].year) || frDate(ds[0].created_at.slice(0, 10))}`].filter(Boolean).join(" · "))),
+          h("em", {}, ds.length)))));
     }
   }
   await render();
-  return [tabs, gens, search, box];
+  const todo = await api.get("/api/review").catch(() => []);
+  const reviewCard = todo.length ? h("a", { class: "card autolink reviewbar", href: "#/a-verifier" },
+    h("b", {}, `📥 ${todo.length} document${todo.length > 1 ? "s" : ""} à vérifier`),
+    h("small", { class: "muted" }, " · reçus par WhatsApp, encore privés. Confirmez, corrigez ou supprimez.")) : null;
+  return [reviewCard, tabs, gens, search, box];
 }
 
-export async function viewFolder(id) {
+export async function viewFolder(id, scope = "") {
   if (!state.groups) state.groups = await api.get("/api/groups").catch(() => null);
   const gq = state.generation == null ? "" : `&generation=${state.generation}`;
   const data = await api.get(`/api/folders?${gq.slice(1)}`);
   const top = data.folders.find((f) => f.id === id) || data.folders.find((f) => f.children.some((c) => c.id === id));
   if (!top) return errBox("Dossier introuvable");
   const sub = top.id === id ? null : top.children.find((c) => c.id === id);
-  const docs = await api.get(`/api/documents?folder=${id}${gq}`);
+  const docs = await api.get(`/api/documents?folder=${id}${gq}${scope ? `&scope=${scope}` : ""}`);
   const people = [...new Set(docs.map((d) => d.person_id).filter(Boolean))];
   const list = h("div");
   const show = (pid) => {
     const ds = pid ? docs.filter((d) => d.person_id === pid) : docs;
-    list.replaceChildren(ds.length ? h("div", { class: "card" }, ds.map(docRow)) : h("div", { class: "empty" }, "Aucun document ici pour le moment."));
+    list.replaceChildren(...(ds.length ? datedList(ds).flat() : [h("div", { class: "empty" }, "Aucun document ici pour le moment.")]));
   };
   const chips = people.length > 1 ? h("div", { class: "chips" }, h("button", { class: "chip on", onclick: (e) => pick(e, null) }, "Tous"),
     people.map((pid) => h("button", { class: "chip", onclick: (e) => pick(e, pid) }, M(pid)?.first_name || "?"))) : null;
   function pick(e, pid) { chips.querySelectorAll(".chip").forEach((c) => c.classList.remove("on")); e.target.classList.add("on"); show(pid); }
   show(null);
   return [
-    h("div", { class: "crumb" }, h("a", { href: "#/documents" }, "Documents"), "›", sub ? [h("a", { href: `#/dossier/${top.id}` }, top.name), "›", h("span", {}, sub.name)] : h("span", {}, top.name)),
+    h("div", { class: "crumb" }, h("a", { href: "#/documents" }, scope === "mine" ? "Mes documents" : scope === "shared" ? "Partagés avec moi" : "Documents"), "›", sub ? [h("a", { href: `#/dossier/${top.id}` }, top.name), "›", h("span", {}, sub.name)] : h("span", {}, top.name)),
+    h("h2", { class: "foldertitle" }, (sub || top).name, h("small", {}, ` ${docs.filter((d) => !d.locked).length} document${docs.filter((d) => !d.locked).length > 1 ? "s" : ""}`)),
     !sub ? h("div", { class: "card" }, top.children.map((c, i) => h("a", { class: "frow", href: `#/dossier/${c.id}` }, folderIcon(i + 2), h("span", {}, h("b", {}, c.name)), h("em", {}, c.count)))) : null,
     !sub && docs.length ? h("h2", {}, "Tous les documents") : null,
     chips, list,
@@ -640,25 +696,41 @@ export async function viewDocument(id) {
   if (d.locked) return lockedDocView(d);
   const fileUrl = `/api/documents/${id}/file`;
   const fields = Object.values(d.fields || {});
+  const info = [
+    ["Date", docDate(d.year) || "—"],
+    ["Dossier", [d.parent_folder_name, d.folder_name].filter(Boolean).join(" › ")],
+    d.person_name ? ["Concerne", d.person_name] : null,
+    ["Type", d.doc_type_label],
+    ["Pages", String(d.pages)],
+    ["Ajouté", `le ${frDate(d.created_at.slice(0, 10))}${!d.mine && d.owner_name ? ` par ${d.owner_name}` : ""}`],
+    ...fields.map((f) => [f.label, f.value]),
+  ].filter(Boolean);
+  const share = navigator.share && d.mine ? h("button", { class: "btn sec", onclick: async () => {
+    try {
+      const blob = await api.get(fileUrl);
+      const file = new File([blob], `${d.title}.pdf`, { type: d.mime });
+      await navigator.share({ files: [file], title: d.title });
+    } catch { /* annulé */ }
+  } }, "Partager") : null;
   const out = [
-    h("div", { class: "crumb" }, h("a", { href: "#/documents" }, "Documents"), "›", h("span", {}, d.parent_folder_name), "›", h("a", { href: `#/dossier/${d.folder_id}` }, d.folder_name)),
-    h("h2", { style: "margin-top:4px" }, d.title),
-    h("div", { class: "muted small" }, [d.doc_type_label, d.person_name, `${d.pages} page${d.pages > 1 ? "s" : ""}`, `ajouté le ${frDate(d.created_at)}`, !d.mine ? `par ${d.owner_name}` : ""].filter(Boolean).join(" · ")),
-    visBadge(d),
+    h("div", { class: "crumb" }, h("a", { href: "#/documents" }, "Documents"), "›", h("a", { href: `#/dossier/${d.folder_id}` }, d.folder_name)),
+    h("div", { class: "dochead" }, dateTile(d), h("div", {}, h("h2", {}, d.title), h("div", {}, visBadge(d), " ", expiryBadge(d)))),
     (() => { const e = expiryInfo(d); return e ? h("div", { class: `expbox ${e.cls}` }, e.cls === "exp-red" ? "⛔ " : "⚠️ ", e.txt, ". Pensez à le renouveler.") : null; })(),
+    h("div", { class: "docactions" }, apiLink(fileUrl, { class: "btn" }, "Ouvrir en grand"), apiLink(fileUrl + "?download=1", { class: "btn sec" }, "Télécharger", d.title + (d.mime === "application/pdf" ? ".pdf" : ".jpg")), share,
+      d.mine ? h("a", { class: "btn sec", href: `#/modifier/${id}` }, "Modifier") : null),
+    h("div", { class: "docview" }, Array.from({ length: Math.min(d.pages, 30) }, (_, i) =>
+      h("figure", {}, apiImg(`/api/documents/${id}/page/${i + 1}`, { alt: `Page ${i + 1}`, loading: i ? "lazy" : "eager" }),
+        d.pages > 1 ? h("figcaption", {}, `Page ${i + 1} / ${d.pages}`) : null))),
+    h("div", { class: "card" }, h("h3", {}, "Informations"), h("dl", { class: "rel", style: "margin:0" }, info.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
     d.seen_by ? h("div", { class: "seen" }, `Visible par : ${d.seen_by.join(", ") || "personne d'autre"}`) : null,
-    h("div", { class: "pageimgs" }, Array.from({ length: Math.min(d.pages, 20) }, (_, i) =>
-      apiImg(`/api/documents/${id}/page/${i + 1}`, { alt: `Page ${i + 1}`, loading: "lazy" }))),
-    h("div", { class: "row" }, apiLink(fileUrl, { class: "btn" }, "Ouvrir"), apiLink(fileUrl + "?download=1", { class: "btn sec" }, "Télécharger", d.title + (d.mime === "application/pdf" ? ".pdf" : ".jpg"))),
-    fields.length ? h("div", { class: "card" }, h("h3", {}, "Informations"), h("dl", { class: "rel", style: "margin:0" }, fields.map((f) => [h("dt", {}, f.label), h("dd", {}, f.value)]))) : null,
   ];
-  if (d.granted_until !== undefined) out.splice(4, 0, h("div", { class: "seen" }, d.granted_until ? `Accès accordé jusqu'au ${frDate(d.granted_until)}` : "Accès accordé sans limite de durée"));
+  if (d.granted_until !== undefined) out.splice(3, 0, h("div", { class: "seen" }, d.granted_until ? `Accès accordé jusqu'au ${frDate(d.granted_until)}` : "Accès accordé sans limite de durée"));
   if (d.mine && d.pending_requests?.length) out.push(h("h2", {}, "Demandes en attente"), ...d.pending_requests.map((r) => requestCard(r)));
   if (d.mine && d.grants?.length) out.push(h("div", { class: "card" }, h("h3", {}, "Accès accordés à la demande"),
     d.grants.map((g) => h("div", { class: "set" }, h("span", {}, h("b", {}, g.name), " · ", g.until ? `jusqu'au ${frDate(g.until)}` : "sans limite"),
       h("button", { class: "linkbtn", onclick: async () => { if (!await ask(`Retirer l'accès de ${g.name} ?`)) return; await api.del(`/api/documents/${id}/grants/${g.member_id}`); toast("Accès retiré"); window.dispatchEvent(new HashChangeEvent("hashchange")); } }, "Retirer")))));
   if (d.mine) {
-    out.push(h("button", { class: "btn ghost", onclick: () => location.hash = `#/modifier/${id}` }, "Modifier ou changer qui le voit"));
+    out.push(h("button", { class: "btn ghost", onclick: () => location.hash = `#/modifier/${id}` }, "Modifier la date, le dossier ou qui le voit"));
     out.push(h("button", { class: "btn danger", onclick: async () => {
       if (!await ask("Supprimer définitivement ce document ?")) return;
       await api.del(`/api/documents/${id}`); toast("Document supprimé"); location.hash = "#/documents";
@@ -734,7 +806,24 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     fdata.folders.map((t) => h("optgroup", { label: t.name }, t.children.map((c) => h("option", { value: c.id, selected: c.id === values.folder_id }, c.name)))));
   const person = h("select", { class: `field ${warn.person_id ? "warn" : ""}`, id: "d-person" }, h("option", { value: "" }, "Personne en particulier"),
     state.members.slice().sort((a, b) => a.first_name.localeCompare(b.first_name)).map((m) => h("option", { value: m.id, selected: m.id === values.person_id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : ""))));
-  const year = h("input", { class: "field", id: "d-year", inputmode: "numeric", value: values.year || "", placeholder: "ex. 2013" });
+  // Date du document (facultative) : un jour, un mois (quittance, facture, fiche de paie) ou une année (bulletin).
+  const dv = values.year || "";
+  let dmode = /^\d{4}-\d{2}-\d{2}$/.test(dv) ? "day" : /^\d{4}-\d{2}$/.test(dv) ? "month" : "year";
+  const dIn = h("div");
+  const dateBox = h("div");
+  let year = { value: dv };
+  const renderDate = (keep) => {
+    const old = keep ? year.value : "";
+    const conv = (v) => dmode === "year" ? v.slice(0, 4) : dmode === "month" ? (v.length >= 7 ? v.slice(0, 7) : "") : (v.length === 10 ? v : "");
+    year = dmode === "day" ? h("input", { class: "field", id: "d-year", type: "date", value: conv(old) })
+      : dmode === "month" ? h("input", { class: "field", id: "d-year", type: "month", value: conv(old), placeholder: "AAAA-MM" })
+      : h("input", { class: "field", id: "d-year", inputmode: "numeric", maxlength: 4, value: conv(old), placeholder: "ex. 2013" });
+    dIn.replaceChildren(year);
+    dateBox.replaceChildren(...[["day", "Un jour"], ["month", "Un mois"], ["year", "Une année"]].map(([k, l]) =>
+      h("button", { type: "button", class: `chip ${dmode === k ? "on" : ""}`, onclick: () => { dmode = k; renderDate(true); } }, l)),
+      h("button", { type: "button", class: "chip", onclick: () => { year.value = ""; } }, "Effacer"));
+  };
+  renderDate(true);
   // Date d'expiration (carte d'identité, passeport…) : MemoDoc prévient avant qu'elle arrive.
   const hasExp = values.fields && values.fields.expiration;
   const expIn = hasExp ? null : h("input", { class: "field", id: "d-exp", type: "date" });
@@ -795,7 +884,8 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     h("label", { class: "lbl", for: "d-title" }, "Titre", tag(warn.title)), title,
     h("label", { class: "lbl", for: "d-folder" }, "Dossier", tag(warn.folder_id)), folder,
     h("label", { class: "lbl", for: "d-person" }, "Ce document concerne", tag(warn.person_id)), person,
-    h("label", { class: "lbl", for: "d-year" }, "Année"), year,
+    h("label", { class: "lbl", for: "d-year" }, "Date du document ", h("small", { class: "muted" }, "(facultatif : pour le retrouver plus vite)")),
+    h("div", { class: "wrapchips", style: "margin-bottom:6px" }, dateBox), dIn,
     expIn ? [h("label", { class: "lbl", for: "d-exp" }, "Date d'expiration (si le document en a une)"), expIn] : null,
     h("div", { class: "lbl", style: "margin-top:22px" }, "Qui peut voir ce document ?"), optsBox, customBox, hideBox,
     err, btn);
@@ -835,6 +925,7 @@ export async function viewSettings() {
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "👪 Ajouter ma famille"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Ajout rapide (avec comptes provisoires), fiche complète, ou lien à envoyer.")) : null,
+    me.is_admin ? await joinCodeCard() : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/comptes" }, h("h3", { style: "margin:0" }, "🔑 Comptes et mots de passe"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Sur MemoDoc ou chez Supabase (avec « mot de passe oublié » par mail).")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/demenager" }, h("h3", { style: "margin:0" }, "📦 Déménager MemoDoc"),
@@ -857,8 +948,7 @@ export async function viewSettings() {
     const accs = await api.get("/api/accounts");
     const without = state.members.filter((m) => !m.has_account && !m.deceased && !m.death_date);
     out.push(h("h2", {}, "Faire entrer la famille"),
-      h("p", { class: "small muted", style: "margin:0" }, "Deux façons : une invitation personnelle (fiche de la personne › « Inviter »), ou le code famille ci-dessous."),
-      await joinCodeCard(),
+      h("p", { class: "small muted", style: "margin:0" }, "Trois façons : le lien pour rejoindre la famille (en haut de cette page), l'ajout rapide, ou une invitation personnelle (fiche de la personne › « Inviter »)."),
       h("h2", {}, "Comptes de la famille"),
       h("p", { class: "small muted", style: "margin:0" }, "Les chefs de famille invitent, acceptent les nouveaux et gèrent les comptes. Nommez-en un par branche (une tante, un oncle, la belle-famille…)."),
       h("div", { class: "card" }, accs.map((a) => h("div", { class: "set acct" }, h("span", {}, `${a.first_name} ${a.last_name}`.trim(), " ", h("small", { class: "muted" }, `· ${a.username}`)),
@@ -1290,6 +1380,11 @@ export async function viewAutos() {
           try { const r = await api.post("/api/mailbox/check", {}); toast(r.filed ? `${r.filed} document${r.filed > 1 ? "s" : ""} rangé${r.filed > 1 ? "s" : ""}` : "Aucun nouveau document"); rerender(); }
           catch (x) { toast(x.message); e.target.disabled = false; }
         } }, "Relever maintenant"),
+        h("button", { class: "btn sec", onclick: async (e) => {
+          e.target.disabled = true; e.target.textContent = "Recherche dans 2 ans de mails…";
+          try { const r = await api.post("/api/mailbox/history", {}); toast(r.filed ? `${r.filed} ancien${r.filed > 1 ? "s" : ""} document${r.filed > 1 ? "s" : ""} rangé${r.filed > 1 ? "s" : ""}` : "Aucun ancien document trouvé"); rerender(); }
+          catch (x) { toast(x.message); e.target.disabled = false; e.target.textContent = "Récupérer les anciens (2 ans)"; }
+        } }, "Récupérer les anciens (2 ans)"),
         h("button", { class: "btn ghost", onclick: async () => { if (await ask("Déconnecter votre boîte mail ? Les documents déjà rangés restent dans MemoDoc.")) { await api.del("/api/mailbox"); rerender(); } } }, "Déconnecter")));
   }
 
@@ -1436,7 +1531,8 @@ export async function viewStorage() {
 
 // ================================================================ Rejoindre la famille, chefs de famille, QR code
 
-export const appLink = (hash) => location.href.split("#")[0] + hash;
+// Dans l'appli téléphone, l'adresse à partager est celle du serveur de la famille, pas celle de l'appli.
+export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
   const qrcode = (await import("./qrcode.js")).default;
@@ -1464,8 +1560,8 @@ export async function viewJoin(code0 = "") {
     const rel = h("select", { class: "field" }, REL_LABELS.map(([k, l]) => h("option", { value: k }, l)));
     const who = h("select", { class: "field", required: true }, h("option", { value: "" }, "Choisir une personne"), info.members.map((m) => h("option", { value: m.id }, `${m.first_name} ${m.last_name}`.trim())));
     const note = h("textarea", { class: "field", rows: 2, placeholder: "ex. Je suis le fils aîné d'Ibrahim, je vis à Marseille." });
-    const idPick = photoPick("id", "Pièce d'identité", "Carte d'identité, passeport ou titre de séjour, bien lisible.", "environment");
-    const facePick = photoPick("face", "Photo de mon visage", "Une photo de face, sans lunettes de soleil.", "user");
+    const idPick = photoPick("id", "Pièce d'identité (facultatif)", "Carte d'identité, passeport ou titre de séjour. Vous pouvez aussi envoyer la demande sans.", "environment");
+    const facePick = photoPick("face", "Photo de mon visage (facultatif)", "Une photo de face, sans lunettes de soleil.", "user");
     const u = h("input", { class: "field", autocapitalize: "none", autocomplete: "username", required: true });
     const p = h("input", { class: "field", type: "password", minlength: 8, required: true, autocomplete: "new-password" });
     fn.oninput = () => { u.value = fn.value.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""); };
@@ -1473,11 +1569,11 @@ export async function viewJoin(code0 = "") {
     wrap.replaceChildren(h("form", { onsubmit: async (e) => {
       e.preventDefault(); err2.replaceChildren();
       try {
-        if (!idPick.file || !facePick.file) throw new Error("Ajoutez une photo de votre pièce d'identité et une photo de votre visage.");
         const fd = new FormData();
         Object.entries({ first_name: fn.value, last_name: ln.value, sex: sex.value, birth_date: bd.value, relation: rel.value,
           rel_member_id: who.value, note: note.value, username: u.value, password: p.value }).forEach(([k, v]) => fd.append(k, v));
-        fd.append("id_photo", idPick.file, "identite.jpg"); fd.append("face_photo", facePick.file, "visage.jpg");
+        if (idPick.file) fd.append("id_photo", idPick.file, "identite.jpg");
+        if (facePick.file) fd.append("face_photo", facePick.file, "visage.jpg");
         await api.form(`/api/join/${encodeURIComponent(code)}`, fd);
         wrap.replaceChildren(h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }), h("h1", {}, "Demande envoyée !"),
           h("p", {}, "Un chef de famille va vérifier qui vous êtes. Dès qu'il accepte, connectez-vous avec l'identifiant ", h("b", {}, u.value), " et votre mot de passe. S'il vous pose une question, vous la verrez en essayant de vous connecter."),
@@ -1491,8 +1587,8 @@ export async function viewJoin(code0 = "") {
       h("div", { class: "row" }, h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Sexe"), sex), h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Date de naissance"), bd)),
       h("label", { class: "lbl" }, "Mon lien avec la famille"), rel, who,
       h("label", { class: "lbl" }, "Un mot pour le chef de famille (facultatif)"), note,
-      h("h3", { style: "margin:16px 0 4px" }, "Vérification"),
-      h("p", { class: "small muted", style: "margin:0 0 8px" }, "Pour protéger la famille, un chef de famille vérifie qui vous êtes. Vos photos ne sont vues que par les chefs de famille et sont effacées dès qu'ils ont répondu."),
+      h("h3", { style: "margin:16px 0 4px" }, "Vérification (facultatif)"),
+      h("p", { class: "small muted", style: "margin:0 0 8px" }, "Pas obligatoire, mais ça aide le chef de famille à vous reconnaître et à accepter plus vite. Vos photos ne sont vues que par les chefs de famille et sont effacées dès qu'ils ont répondu."),
       h("div", { class: "verifgrid" }, idPick.el, facePick.el),
       h("label", { class: "lbl" }, "Identifiant"), u, h("label", { class: "lbl" }, "Mot de passe (8 caractères minimum)"), p,
       err2, h("button", { class: "btn", type: "submit" }, "Envoyer ma demande"),
@@ -1513,33 +1609,42 @@ async function joinCodeCard() {
   const c = await api.get("/api/join-code");
   const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
   const set = async (b) => { await api.put("/api/join-code", b); rerender(); };
-  if (!c.enabled) return h("div", { class: "card" }, h("h3", {}, "🔑 Code famille"), h("p", { class: "small muted" }, "Le code est désactivé : on ne peut rejoindre la famille qu'avec une invitation personnelle."),
-    h("button", { class: "btn sec", onclick: () => set({ enabled: true }) }, "Activer le code famille"));
+  const title = h("h3", {}, "🔗 Lien pour rejoindre la famille");
+  const how = h("p", { class: "small muted", style: "margin:0 0 8px" }, "La personne ouvre le lien, crée son compte (identifiant, mot de passe, photo de sa pièce d'identité et de son visage) et dit qui elle est. Un chef de famille accepte, refuse ou pose une question.");
+  if (!c.enabled) return h("div", { class: "card" }, title, how,
+    h("button", { class: "btn", onclick: () => set({ enabled: true }) }, "Créer le lien"));
   const link = appLink(`#/rejoindre/${c.code}`);
-  const text = `Rejoins la famille sur MemoDoc ! Ouvre ce lien : ${link} (code famille : ${c.code})`;
-  return h("div", { class: "card" }, h("h3", {}, "🔑 Code famille"),
-    h("p", { class: "small muted", style: "margin:0" }, "Envoyez ce code à la famille. Chacun dit qui il est, et un chef de famille accepte ou refuse."),
-    h("div", { class: "joincode" }, c.code),
-    await qrBox(link, "QR code pour rejoindre la famille"),
-    h("a", { class: "btn", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"),
-    h("button", { class: "btn sec", onclick: () => navigator.clipboard?.writeText(text).then(() => toast("Copié")) }, "Copier le message"),
+  const text = `Rejoins la famille sur MemoDoc ! Ouvre ce lien pour créer ton compte : ${link}`;
+  const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { toast("Appuyez longuement sur le lien pour le copier"); } };
+  return h("div", { class: "card" }, title, how,
+    h("a", { class: "joinlink", href: link, onclick: (e) => { e.preventDefault(); copy(link, "Lien copié"); } }, link),
+    navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer le lien") : null,
+    h("a", { class: navigator.share ? "btn sec" : "btn", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"),
+    h("button", { class: "btn sec", onclick: () => copy(link, "Lien copié") }, "Copier le lien"),
+    h("details", { style: "margin-top:8px" }, h("summary", { class: "small" }, "QR code et code famille"),
+      await qrBox(link, "QR code pour rejoindre la famille"),
+      h("p", { class: "small muted" }, "Code famille, à taper dans l'appli : ", h("b", {}, c.code))),
     h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:6px" },
-      h("button", { class: "chip", onclick: async () => { if (await ask("Créer un nouveau code ? L'ancien ne marchera plus.")) set({ enabled: true, regenerate: true }); } }, "Nouveau code"),
-      h("button", { class: "chip", onclick: async () => { if (await ask("Désactiver le code famille ?")) set({ enabled: false }); } }, "Désactiver")));
+      h("button", { class: "chip", onclick: async () => { if (await ask("Créer un nouveau lien ? L'ancien ne marchera plus.")) set({ enabled: true, regenerate: true }); } }, "Nouveau lien"),
+      h("button", { class: "chip", onclick: async () => { if (await ask("Désactiver le lien ? Plus personne ne pourra demander à rejoindre la famille avec.")) set({ enabled: false }); } }, "Désactiver")));
 }
 
 function photoPick(kind, title, hint, facing) {
   const input = h("input", { type: "file", accept: "image/*", capture: facing, hidden: true });
   const prev = h("div", { class: "verifprev" }, kind === "id" ? "🪪" : "🙂");
   const o = { file: null };
-  input.onchange = async () => {
-    const f = input.files[0]; if (!f) return;
-    try { o.file = await fitJpeg(f, 1400); } catch { o.file = f; }
+  const use = async (f) => {
+    if (!f) return;
+    try { o.file = await fitJpeg(f, 2400); } catch { o.file = f; }
     prev.replaceChildren(h("img", { src: URL.createObjectURL(o.file), alt: title }));
     btn.textContent = "Changer";
   };
-  const btn = h("button", { class: "btn sec", type: "button", onclick: () => input.click() }, "Prendre la photo");
-  o.el = h("div", { class: "verif" }, prev, h("b", {}, title), h("small", { class: "muted" }, hint), btn, input);
+  const gallery = h("input", { type: "file", accept: "image/*", hidden: true });
+  input.onchange = () => use(input.files[0]);
+  gallery.onchange = () => use(gallery.files[0]);
+  const btn = h("button", { class: "btn sec", type: "button", onclick: () => input.click() }, "📷 Prendre la photo");
+  const galBtn = h("button", { class: "btn ghost", type: "button", onclick: () => gallery.click() }, "🖼 Choisir dans la galerie");
+  o.el = h("div", { class: "verif" }, prev, h("b", {}, title), h("small", { class: "muted" }, hint), btn, galBtn, input, gallery);
   return o;
 }
 
@@ -1808,6 +1913,14 @@ function importBox() {
 
 const QUICK_REL = [["father", "Père"], ["mother", "Mère"], ["brother", "Frère"], ["sister", "Sœur"], ["son", "Fils"], ["daughter", "Fille"], ["husband", "Époux"], ["wife", "Épouse"]];
 
+/** Identifiants d'un compte provisoire : le message à envoyer, et le code de sécurité à donner autrement. */
+export function accountBox(r, shareBtn) {
+  return h("div", { class: "acctnew" },
+    h("span", { class: "row acctctl" }, h("small", {}, "Identifiant ", h("b", {}, r.username), " · Mot de passe ", h("b", { style: "user-select:all" }, r.password)), shareBtn),
+    h("small", { class: "codeline" }, "🔒 Code de sécurité ", h("b", { style: "user-select:all;letter-spacing:2px" }, r.code),
+      h("span", { class: "muted" }, " · à donner autrement (appel, de vive voix). Il sera demandé à sa première connexion : si quelqu'un d'autre lit le message, il ne peut pas entrer.")));
+}
+
 export async function viewAddFamily() {
   if (!state.me.is_admin) return h("p", {}, "Réservé au chef de famille.");
   await loadMembers();
@@ -1816,30 +1929,41 @@ export async function viewAddFamily() {
   const rel = h("select", { class: "field", "aria-label": "Lien de parenté" }, QUICK_REL.map(([v, l]) => h("option", { value: v }, l)));
   const first = h("input", { class: "field", placeholder: "Prénom", "aria-label": "Prénom", required: true });
   const last = h("input", { class: "field", placeholder: "Nom", "aria-label": "Nom", value: me.last_name || "" });
-  const dead = h("input", { type: "checkbox" });
+  const kind = h("select", { class: "field", "aria-label": "Cette personne est" },
+    h("option", { value: "adult" }, "Un adulte (ou assez grand pour son compte)"),
+    h("option", { value: "child" }, "Un enfant, trop jeune pour un compte"),
+    h("option", { value: "dead" }, "Une personne décédée"));
   const acc = h("input", { type: "checkbox", checked: true });
-  const accRow = h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Lui créer un compte"), h("small", { class: "muted" }, "Un identifiant et un mot de passe provisoire, à lui donner. Il pourra tout modifier ensuite.")), acc);
-  dead.onchange = () => { accRow.hidden = dead.checked; };
+  const accRow = h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Lui créer un compte"), h("small", { class: "muted" }, "Un identifiant, un mot de passe provisoire et un code de sécurité. Il pourra tout modifier ensuite.")), acc);
+  const KIND_HINT = {
+    adult: "",
+    child: "Pas de compte. Sa fiche et ses papiers sont visibles et modifiables par votre génération et celle de vos parents (par ex. pour l'hôpital). Quand il sera grand, vous lui créerez son compte depuis sa fiche.",
+    dead: "Pas de compte. Sa fiche et ses papiers sont visibles par toute la famille.",
+  };
+  const kindHint = h("p", { class: "small muted", style: "margin:4px 0 0" });
+  kind.onchange = () => { accRow.hidden = kind.value !== "adult"; kindHint.textContent = KIND_HINT[kind.value]; kindHint.hidden = !KIND_HINT[kind.value]; };
+  kind.onchange();
   const err = h("div");
   const share = (r) => {
-    const text = `Bienvenue sur MemoDoc, l'appli de la famille ! Adresse : ${location.origin}/ · Identifiant : ${r.username} · Mot de passe provisoire : ${r.password} (à changer dans Réglages).`;
+    const text = `Bienvenue sur MemoDoc, l'appli de la famille ! Adresse : ${location.origin}/ · Identifiant : ${r.username} · Mot de passe provisoire : ${r.password} (à changer dans Réglages). Je te donne le code de sécurité à part.`;
     return navigator.share ? h("button", { class: "chip", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer")
       : h("button", { class: "chip", onclick: async () => { await navigator.clipboard?.writeText(text); toast("Copié"); } }, "Copier");
   };
   const form = h("form", { class: "card", onsubmit: async (e) => {
     e.preventDefault(); err.replaceChildren();
     try {
-      const r = await api.post("/api/family/quick", { relation: rel.value, first_name: first.value, last_name: last.value, deceased: dead.checked, account: acc.checked && !dead.checked });
+      const r = await api.post("/api/family/quick", { relation: rel.value, first_name: first.value, last_name: last.value,
+        deceased: kind.value === "dead", child: kind.value === "child", account: acc.checked && kind.value === "adult" });
       done.hidden = false;
-      done.append(h("div", { class: "set acct" }, h("span", {}, h("b", {}, `${r.first_name} ${r.last_name}`.trim()), " ", h("small", { class: "muted" }, `· ${r.label}${r.deceased ? " · décédé(e)" : ""}`)),
-        r.username ? h("span", { class: "row acctctl" }, h("small", {}, "Identifiant ", h("b", {}, r.username), " · Mot de passe ", h("b", { style: "user-select:all" }, r.password)), share(r)) : h("small", { class: "muted" }, "sans compte")));
-      first.value = ""; dead.checked = false; accRow.hidden = false; first.focus(); toast("Ajouté");
+      done.append(h("div", { class: "set acct" }, h("span", {}, h("b", {}, `${r.first_name} ${r.last_name}`.trim()), " ", h("small", { class: "muted" }, `· ${r.label}${r.deceased ? " · décédé(e)" : ""}${r.child ? " · enfant" : ""}`)),
+        r.username ? accountBox(r, share(r)) : h("small", { class: "muted" }, "sans compte")));
+      first.value = ""; kind.value = "adult"; kind.onchange(); first.focus(); toast("Ajouté");
     } catch (x) { err.replaceChildren(errBox(x)); }
   } },
     h("h3", {}, "⚡ Ajout rapide"),
     h("p", { class: "small muted", style: "margin:0 0 8px" }, "Juste le lien, le prénom et le nom. Chacun complétera ensuite sa fiche (date de naissance, photo…) en se connectant."),
     h("label", { class: "lbl" }, "C'est mon / ma"), rel, h("label", { class: "lbl" }, "Prénom"), first, h("label", { class: "lbl" }, "Nom"), last,
-    h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Personne décédée"), h("small", { class: "muted" }, "Sa fiche est dans l'arbre, sans compte.")), dead),
+    h("label", { class: "lbl" }, "Cette personne est"), kind, kindHint,
     accRow, err, h("button", { class: "btn", type: "submit" }, "Ajouter"));
   return [
     h("p", { class: "muted", style: "margin-top:0" }, "Votre famille est créée ! Ajoutez vos proches maintenant, ou plus tard depuis les Réglages. Trois façons, au choix :"),
@@ -1850,9 +1974,69 @@ export async function viewAddFamily() {
         h("button", { class: "chip", onclick: () => editPerson(null, { parent_of: me.id }) }, "+ Un parent"),
         h("button", { class: "chip", onclick: () => editPerson(null, { sibling_of: me.id }) }, "+ Un frère ou une sœur"),
         h("button", { class: "chip", onclick: () => editPerson(null, { spouse_of: me.id }) }, "+ Époux / épouse"))),
-    h("div", { class: "card" }, h("h3", {}, "🔗 Envoyer un lien"),
-      h("p", { class: "small muted", style: "margin:0" }, "La personne remplit elle-même sa fiche, avec une photo de sa pièce d'identité et une photo de son visage. Vous acceptez, refusez ou demandez plus d'infos.")),
     await joinCodeCard(),
     h("a", { class: "btn sec", href: "#/arbre", style: "margin-top:8px" }, "Terminé, voir l'arbre"),
   ];
+}
+
+
+/** Documents reçus par WhatsApp : privés tant qu'on ne les a pas vérifiés. */
+export async function viewReview() {
+  const [todo, fdata] = await Promise.all([api.get("/api/review"), api.get("/api/folders")]);
+  if (!state.groups) state.groups = await api.get("/api/groups");
+  await loadMembers();
+  const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+  if (!todo.length) return [h("div", { class: "empty" }, "✅ Rien à vérifier. Les documents envoyés par WhatsApp arriveront ici."),
+    h("a", { class: "btn sec", href: "#/documents" }, "Voir mes documents")];
+  const subs = fdata.folders.flatMap((t) => t.children.map((c) => ({ ...c, top: t.name })));
+  const card = (d) => {
+    const sug = d.suggested || {};
+    const sugVis = sug.visibility === "custom" ? `custom:${(sug.targets || [])[0] || ""}` : (sug.visibility || "private");
+    const title = h("input", { class: "field", value: d.title, "aria-label": "Titre" });
+    const folder = h("select", { class: "field", "aria-label": "Dossier" }, subs.map((f) => h("option", { value: f.id, selected: f.id === d.folder_id }, `${f.top} › ${f.name}`)));
+    const person = h("select", { class: "field", "aria-label": "Personne" }, h("option", { value: "" }, "Personne en particulier"),
+      state.members.map((m) => h("option", { value: m.id, selected: m.id === d.person_id }, `${m.first_name} ${m.last_name}`.trim())));
+    const vis = h("select", { class: "field", "aria-label": "Qui peut le voir" }, visOptions().map(([k, l]) => h("option", { value: k, selected: k === sugVis }, l)));
+    const err = h("div");
+    return h("div", { class: "card review" },
+      h("a", { class: "reviewthumb", href: `#/document/${d.id}` }, apiImg(`/api/documents/${d.id}/page/1`, { alt: d.title, loading: "lazy" })),
+      h("div", { class: "small muted" }, `${d.doc_type_label} · reçu le ${frDate(d.created_at.slice(0, 10))}`),
+      h("label", { class: "lbl" }, "Titre"), title,
+      h("label", { class: "lbl" }, "Dossier"), folder,
+      h("label", { class: "lbl" }, "C'est à qui ?"), person,
+      h("label", { class: "lbl" }, "Qui peut le voir ?"), vis, err,
+      h("div", { class: "row", style: "gap:8px;margin-top:8px" },
+        h("button", { class: "btn", style: "flex:1", onclick: async () => {
+          const v = vis.value, custom = v.startsWith("custom:");
+          try {
+            await api.post(`/api/review/${d.id}`, { title: title.value, folder_id: Number(folder.value), person_id: Number(person.value) || null,
+              visibility: custom ? "custom" : v, targets: custom ? [v.slice(7)] : [] });
+            toast("Confirmé"); rerender();
+          } catch (x) { err.replaceChildren(errBox(x)); }
+        } }, "✓ Confirmer"),
+        h("button", { class: "btn danger", style: "flex:1", onclick: async () => {
+          if (!await ask(`Supprimer « ${d.title} » ?`)) return;
+          try { await api.del(`/api/documents/${d.id}`); toast("Supprimé"); rerender(); } catch (x) { toast(x.message); }
+        } }, "Supprimer")));
+  };
+  return [
+    h("p", { class: "muted", style: "margin-top:0" }, todo.length > 1 ? `Ces ${todo.length} documents sont arrivés par WhatsApp. MemoDoc a proposé un titre, un dossier et qui peut les voir. Tant que vous ne confirmez pas, ils restent visibles par vous seulement.`
+      : "Ce document est arrivé par WhatsApp. MemoDoc a proposé un titre, un dossier et qui peut le voir. Tant que vous ne confirmez pas, il reste visible par vous seulement."),
+    h("button", { class: "btn sec", onclick: async () => {
+      if (!await ask(`Confirmer les ${todo.length} documents tels que MemoDoc les a proposés ?`)) return;
+      await api.post("/api/review-all", {}); toast("Tout est confirmé"); rerender();
+    } }, `Tout confirmer comme proposé (${todo.length})`),
+    ...todo.map(card),
+  ];
+}
+
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+/** « 2026-11 » -> « novembre 2026 », « 2026-11-04 » -> « 4 novembre 2026 », « 2013 » -> « 2013 ». */
+export function docDate(v, long = false) {
+  const m = (v || "").match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
+  if (!m) return v || "";
+  const [, y, mo, d] = m;
+  const txt = !mo ? y : d ? `${Number(d)} ${MOIS[Number(mo) - 1]} ${y}` : `${MOIS[Number(mo) - 1]} ${y}`;
+  return long ? `daté ${d ? "du" : mo ? "de" : "de"} ${txt}` : txt;
 }
