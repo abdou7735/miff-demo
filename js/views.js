@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796165139";
-import { openScanner } from "./scanner.js?v=1796165139";
-import { drawTree, familyView } from "./tree.js?v=1796165139";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796165139";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796165139";
+import { api } from "./api.js?v=1796169170";
+import { openScanner } from "./scanner.js?v=1796169170";
+import { drawTree, familyView } from "./tree.js?v=1796169170";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796169170";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796169170";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -934,6 +934,46 @@ export async function viewVisibility() {
   ];
 }
 
+// « Mes clés » : codes et clés privés de la personne connectée (gardés chiffrés sur le serveur).
+export async function viewKeys() {
+  const keys = await api.get("/api/me/keys");
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast("Copié"); } catch { toast("Appuyez longuement sur la valeur pour la copier"); } };
+  const mask = (v) => (v.length <= 4 ? "••••" : "•".repeat(Math.min(12, v.length - 4)) + v.slice(-4));
+  const row = (k) => {
+    const val = h("code", { class: "keyval" }, mask(k.value));
+    let shown = false;
+    const eye = h("button", { class: "chip", onclick: () => { shown = !shown; val.textContent = shown ? k.value : mask(k.value); eye.textContent = shown ? "Cacher" : "Voir"; } }, "Voir");
+    return h("div", { class: "card" },
+      h("h3", { style: "margin:0 0 4px" }, k.name),
+      k.note ? h("p", { class: "small muted", style: "margin:0 0 6px" }, k.note) : null,
+      val,
+      h("div", { class: "wrapchips", style: "margin-top:8px" }, eye,
+        h("button", { class: "chip", onclick: () => copy(k.value) }, "Copier"),
+        h("button", { class: "chip", onclick: () => keySheet(k) }, "Modifier"),
+        h("button", { class: "chip", onclick: async () => { if (await ask(`Supprimer la clé « ${k.name} » ?`)) { await api.del(`/api/me/keys/${k.id}`); toast("Clé supprimée"); rerender(); } } }, "Supprimer")));
+  };
+  return [
+    h("h2", {}, "🗝 Mes clés"),
+    h("p", { class: "small muted", style: "margin:0" }, "Rangez ici vos codes et clés (Google, Apple, Supabase…) pour les retrouver facilement. Vous seul les voyez", DEMO ? " (dans la démo, elles restent sur cet appareil)." : ", et elles sont gardées chiffrées."),
+    h("button", { class: "btn", onclick: () => keySheet(null) }, "+ Ajouter une clé"),
+    ...(keys.length ? keys.map(row) : [h("p", { class: "muted" }, "Aucune clé pour l'instant.")]),
+  ];
+}
+
+function keySheet(k) {
+  const name = h("input", { class: "field", required: true, maxlength: 80, placeholder: "ex. Apple, identifiant de la clé", value: k?.name || "" });
+  const value = h("textarea", { class: "field", required: true, placeholder: "Collez la clé ici", autocomplete: "off", autocapitalize: "off", spellcheck: false }, k?.value || "");
+  const note = h("input", { class: "field", maxlength: 500, placeholder: "ex. App Store Connect, créée le 1er décembre", value: k?.note || "" });
+  const close = sheet(h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    const body = { name: name.value, value: value.value, note: note.value };
+    if (k) await api.put(`/api/me/keys/${k.id}`, body); else await api.post("/api/me/keys", body);
+    close(); toast("Clé enregistrée"); rerender();
+  } }, h("h2", {}, k ? "Modifier la clé" : "Nouvelle clé"),
+    h("label", { class: "lbl" }, "Nom"), name, h("label", { class: "lbl" }, "Valeur"), value, h("label", { class: "lbl" }, "Note (facultatif)"), note,
+    h("button", { class: "btn", type: "submit" }, "Enregistrer")));
+}
+
 export async function viewSettings() {
   const me = state.me;
   await loadMembers();
@@ -965,6 +1005,8 @@ export async function viewSettings() {
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Relier ma boîte mail : la quittance de loyer, les factures, les fiches de paie… rangées toutes seules chaque mois.")),
     await whatsappCard(),
     installCard(),
+    h("a", { class: "card autolink", href: "#/cles" }, h("h3", { style: "margin:0" }, "🗝 Mes clés"),
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Mon petit carnet privé : codes, clés et identifiants de mes comptes. Moi seul les vois.")),
     h("a", { class: "card autolink", href: "#/visibilite" }, h("h3", { style: "margin:0" }, "👁 Visibilité par défaut"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Qui voit mes documents, dossier par dossier. Et mes groupes (frères et sœurs, parents, cousins…).")),
   ];
@@ -1582,7 +1624,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796165139")).default;
+  const qrcode = (await import("./qrcode.js?v=1796169170")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

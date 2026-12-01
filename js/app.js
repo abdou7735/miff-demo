@@ -1,7 +1,7 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796165139";
-import { errBox, h, icon, initials } from "./ui.js?v=1796165139";
-import * as V from "./views.js?v=1796165139";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796169170";
+import { errBox, h, icon, initials } from "./ui.js?v=1796169170";
+import * as V from "./views.js?v=1796169170";
 
 const app = document.getElementById("app");
 
@@ -22,6 +22,7 @@ const ROUTES = [
   [/^#\/stockage$/, "Stockage", "reglages", () => V.viewStorage(), "#/reglages"],
   [/^#\/a-verifier$/, "À vérifier", "documents", () => V.viewReview(), "#/documents"],
   [/^#\/visibilite$/, "Visibilité par défaut", "reglages", () => V.viewVisibility(), "#/reglages"],
+  [/^#\/cles$/, "Mes clés", "reglages", () => V.viewKeys(), "#/reglages"],
   [/^#\/automatisations$/, "Automatisations", "reglages", () => V.viewAutos(), "#/reglages"],
   [/^#\/ajouter-famille$/, "Ajouter ma famille", "reglages", () => V.viewAddFamily(), "#/arbre"],
   [/^#\/comptes$/, "Comptes et mots de passe", "reglages", () => V.viewAccountsProvider(), "#/reglages"],

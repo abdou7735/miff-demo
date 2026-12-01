@@ -1,6 +1,6 @@
 // Scanner intégré : caméra, cadre vert qui suit la feuille, redressement, plusieurs pages.
-import { api } from "./api.js?v=1796165139";
-import { h, s, toast } from "./ui.js?v=1796165139";
+import { api } from "./api.js?v=1796169170";
+import { h, s, toast } from "./ui.js?v=1796169170";
 
 const canLive = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext);
 

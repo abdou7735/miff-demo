@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796165139";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796165139";
-import { makeSeedPages, SEED } from "./seed.js?v=1796165139";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796169170";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796169170";
+import { makeSeedPages, SEED } from "./seed.js?v=1796169170";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -673,6 +673,23 @@ export async function handle(method, url, body) {
     const out = { member_id: nm.id, first_name: nm.first_name, last_name: nm.last_name, label, deceased: nm.deceased, child: nm.child };
     if (body.account && !body.deceased && !nm.child) Object.assign(out, demoAccount(nm));
     save(); return out;
+  }
+  if (path.startsWith("/api/me/keys")) {
+    db.keys ||= [];
+    const mine = db.keys.filter((k) => k.user_id === user.id);
+    const out = (k) => ({ id: k.id, name: k.name, value: k.value, note: k.note, updated_at: k.updated_at });
+    const clean = () => {
+      const name = String(body?.name || "").trim(), value = String(body?.value || "").trim();
+      if (!name || !value) fail(422, "Donnez un nom et une valeur.");
+      return { name: name.slice(0, 80), value: value.slice(0, 20000), note: String(body?.note || "").trim().slice(0, 500), updated_at: nowS() };
+    };
+    if (path === "/api/me/keys" && method === "GET") return mine.sort((a, b) => a.name.localeCompare(b.name)).map(out);
+    if (path === "/api/me/keys" && method === "POST") { const k = { id: nextId("keys"), user_id: user.id, ...clean() }; db.keys.push(k); save(); return out(k); }
+    const m = path.match(/^\/api\/me\/keys\/(\d+)$/);
+    const k = m && mine.find((x) => x.id === Number(m[1]));
+    if (!k) fail(404, "Clé introuvable.");
+    if (method === "PUT") { Object.assign(k, clean()); save(); return out(k); }
+    if (method === "DELETE") { db.keys = db.keys.filter((x) => x !== k); save(); return { ok: true }; }
   }
   if (path === "/api/me/delete" && method === "POST") fail(400, "Dans la démo, on ne supprime pas de compte. Dans votre vrai MemoDoc, ce bouton efface votre compte.");
   if (R(/^\/api\/accounts\/(\d+)$/) && method === "DELETE") fail(400, "Dans la démo, on ne supprime pas de compte.");
