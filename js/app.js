@@ -1,7 +1,7 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796085606";
-import { errBox, h, icon, initials } from "./ui.js?v=1796085606";
-import * as V from "./views.js?v=1796085606";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796086423";
+import { errBox, h, icon, initials } from "./ui.js?v=1796086423";
+import * as V from "./views.js?v=1796086423";
 
 const app = document.getElementById("app");
 
@@ -21,6 +21,8 @@ const ROUTES = [
   [/^#\/reglages$/, "Réglages", "reglages", () => V.viewSettings()],
   [/^#\/stockage$/, "Stockage", "reglages", () => V.viewStorage(), "#/reglages"],
   [/^#\/automatisations$/, "Automatisations", "reglages", () => V.viewAutos(), "#/reglages"],
+  [/^#\/comptes$/, "Comptes et mots de passe", "reglages", () => V.viewAccountsProvider(), "#/reglages"],
+  [/^#\/demenager$/, "Déménager MemoDoc", "reglages", () => V.viewMove(), "#/reglages"],
   [/^#\/chat$/, "Discussions", "chat", () => V.viewChats()],
   [/^#\/chat\/([\w:-]+)$/, "Discussion", "chat", (m) => V.viewChat(m[1]), "#/chat"],
   [/^#\/notifications$/, "Notifications", "", () => V.viewNotifications(), "back"],
@@ -40,6 +42,8 @@ async function route() {
   const id = ++renderId;
   document.querySelectorAll(".sheet").forEach((x) => x.remove()); // une feuille ouverte se ferme quand on change d'écran
   const hash = location.hash || "#/arbre";
+  // Retour du lien « mot de passe oublié » reçu par mail (Supabase ajoute #access_token=…&type=recovery).
+  if (/access_token=/.test(hash) && /type=recovery/.test(hash)) { app.replaceChildren(V.viewNewPassword(new URLSearchParams(hash.slice(1)).get("access_token"))); return; }
   const inv = hash.match(/^#\/invitation\/([\w-]+)$/);
   if (inv) { app.replaceChildren(await V.viewInvite(inv[1])); return; }
   if (NATIVE && !server.url) { app.replaceChildren(V.viewConnect()); return; }

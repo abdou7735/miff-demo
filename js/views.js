@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796085606";
-import { openScanner } from "./scanner.js?v=1796085606";
-import { drawTree, familyView } from "./tree.js?v=1796085606";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796085606";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796085606";
+import { api } from "./api.js?v=1796086423";
+import { openScanner } from "./scanner.js?v=1796086423";
+import { drawTree, familyView } from "./tree.js?v=1796086423";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796086423";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796086423";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -154,6 +154,7 @@ export function viewLogin() {
     h("label", { class: "lbl", for: "u" }, "Identifiant"), u,
     h("label", { class: "lbl", for: "p" }, "Mot de passe"), p, codeBox,
     err, h("button", { class: "btn", type: "submit" }, "Se connecter"),
+    h("button", { type: "button", class: "linkbtn", onclick: () => forgotSheet(u.value) }, "Mot de passe oublié ?"),
     NATIVE ? h("p", { class: "small muted", style: "margin-top:14px" }, "Serveur : ", server.url, " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); localStorage.removeItem("miff-server"); location.reload(); } }, "changer")) : null,
     DEMO ? h("div", { class: "hint" }, "Démonstration : identifiant ", h("b", {}, "ambdoulhafour"), " (ou youssra, ibrahim, ines), mot de passe ", h("b", {}, "demo1234"), ".")
       : null,
@@ -194,7 +195,8 @@ export function viewSetup() {
     h("h2", {}, "Vos frères et sœurs"),
     h("p", { class: "small" }, "Les prénoms déjà connus sont remplis. Votre propre prénom sera ignoré dans cette liste. Complétez la case vide."),
     sibBox, h("button", { type: "button", class: "btn ghost", onclick: () => addSib() }, "+ Ajouter un frère ou une sœur"),
-    err, h("button", { class: "btn", type: "submit" }, "Créer la famille"));
+    err, h("button", { class: "btn", type: "submit" }, "Créer la famille"),
+    importBox());
 }
 
 export async function viewInvite(token) {
@@ -842,7 +844,11 @@ export async function viewSettings() {
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
     h("a", { class: "btn sec", href: `#/personne/${me.member.id}` }, "Voir ma fiche"),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
-      h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
+    me.is_admin ? h("a", { class: "card autolink", href: "#/comptes" }, h("h3", { style: "margin:0" }, "🔑 Comptes et mots de passe"),
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Sur MemoDoc ou chez Supabase (avec « mot de passe oublié » par mail).")) : null,
+    me.is_admin ? h("a", { class: "card autolink", href: "#/demenager" }, h("h3", { style: "margin:0" }, "📦 Déménager MemoDoc"),
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Exporter toute la famille dans un fichier, pour passer sur un NAS ou un autre hébergement.")) : null,
     h("a", { class: "card autolink", href: "#/automatisations" }, h("h3", { style: "margin:0" }, "⚡ Automatisations"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Relier ma boîte mail : la quittance de loyer, les factures, les fiches de paie… rangées toutes seules chaque mois.")),
     await whatsappCard(),
@@ -882,7 +888,7 @@ export async function viewSettings() {
         } }, "Mot de passe oublié"))))),
       without.length ? h("div", { class: "hint" }, "Pas encore de compte : ", without.map((m) => m.first_name).join(", "), ". Ouvrez leur fiche dans l'arbre et touchez « Inviter ».") : null);
   }
-  out.push(h("h2", {}, "Sécurité"), await twofaCard(), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
+  out.push(h("h2", {}, "Sécurité"), await emailCard(), await twofaCard(), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
     h("button", { class: "btn danger", onclick: async () => { await api.post("/api/logout"); location.hash = "#/connexion"; location.reload(); } }, "Se déconnecter"),
     h("p", { class: "small muted", style: "text-align:center;margin-top:20px" }, `MemoDoc ${me.ocr ? "· lecture automatique active" : "· lecture automatique indisponible (Tesseract manquant)"}`));
   return out;
@@ -1380,7 +1386,7 @@ export async function viewStorage() {
   let kind = info.kind;
   const c = info.cfg || {};
   const f = (key, label, attrs = {}) => { const i = h("input", { class: "field", value: (info.kind === kindOf(key) ? c[key] : "") || "", autocomplete: "off", ...attrs }); i.dataset.k = key; return [h("label", { class: "lbl" }, label), i]; };
-  function kindOf(k) { return ["endpoint", "bucket", "access_key", "secret_key", "region", "prefix"].includes(k) ? "s3" : ["url", "username", "password"].includes(k) ? "webdav" : "local"; }
+  function kindOf(k) { return k.startsWith("sb_") ? "supabase" : ["endpoint", "bucket", "access_key", "secret_key", "region", "prefix"].includes(k) ? "s3" : ["url", "username", "password"].includes(k) ? "webdav" : "local"; }
   const forms = {
     local: h("div", {}, h("p", { class: "small muted" }, "Les documents restent sur la machine où tourne MemoDoc : le NAS, le PC ou le serveur. C'est le choix le plus simple."),
       ...f("path", "Dossier (laisser vide pour le dossier « donnees » de MemoDoc)", { placeholder: "ex. /volume1/famille/miff" })),
@@ -1388,10 +1394,14 @@ export async function viewStorage() {
       h("div", { class: "wrapchips" }, S3_PRESETS.map(([n, ep, rg]) => h("button", { class: "chip", type: "button", onclick: () => { forms.s3.querySelector("[data-k=endpoint]").value = ep; forms.s3.querySelector("[data-k=region]").value = rg; } }, n))),
       ...f("endpoint", "Adresse du service", { placeholder: "ex. s3.fr-par.scw.cloud" }), ...f("region", "Région", { placeholder: "ex. fr-par" }),
       ...f("bucket", "Nom de l'espace (bucket)", { placeholder: "ex. famille-said" }), ...f("access_key", "Clé d'accès"), ...f("secret_key", "Clé secrète", { type: "password" })),
+    supabase: h("div", {}, h("p", { class: "small muted" }, "L'espace de fichiers de votre projet Supabase (privé : personne d'autre ne peut l'ouvrir). Sur supabase.com : « Storage › S3 » (S3 Configuration), créez une clé d'accès et collez-la ici."),
+      ...f("sb_project", "Adresse du projet", { placeholder: "ex. https://abcd.supabase.co" }),
+      ...f("sb_access_key", "Access key ID"), ...f("sb_secret_key", "Secret access key", { type: "password" }),
+      ...f("sb_bucket", "Nom de l'espace (bucket)", { placeholder: "memodoc" }), ...f("sb_region", "Région", { placeholder: "eu-west-3" })),
     webdav: h("div", {}, h("p", { class: "small muted" }, "Un dossier WebDAV : NAS Synology ou QNAP, Nextcloud, kDrive, Koofr… L'adresse est donnée dans les réglages du service."),
       ...f("url", "Adresse WebDAV", { placeholder: "ex. https://mon-nas.synology.me:5006/famille" }), ...f("username", "Identifiant"), ...f("password", "Mot de passe", { type: "password" })),
   };
-  const choices = [["local", "🖥️ NAS ou PC", "Sur la machine de MemoDoc"], ["s3", "☁️ Cloud S3", "Backblaze, Wasabi, Scaleway…"], ["webdav", "🗄️ WebDAV", "Synology, Nextcloud, kDrive…"]];
+  const choices = [["local", "🖥️ NAS ou PC", "Sur la machine de MemoDoc"], ["supabase", "⚡ Supabase", "Votre projet Supabase"], ["s3", "☁️ Cloud S3", "Backblaze, Wasabi, Scaleway…"], ["webdav", "🗄️ WebDAV", "Synology, Nextcloud, kDrive…"]];
   const box = h("div");
   const tabs = h("div", { class: "storetabs" });
   const err = h("div");
@@ -1406,7 +1416,7 @@ export async function viewStorage() {
   const status = move.running ? h("div", { class: "card" }, h("b", {}, "Copie en cours… "), `${move.done} / ${move.total} fichiers`, h("p", { class: "small muted" }, "Vous pouvez continuer à utiliser MemoDoc."))
     : move.error ? h("div", { class: "err" }, "La dernière copie a échoué : ", move.error) : null;
   if (move.running) setTimeout(() => location.hash === "#/stockage" && rerender(), 2000);
-  const label = { local: "Sur la machine de MemoDoc (NAS ou PC)", s3: "Cloud S3", webdav: "WebDAV" }[info.kind];
+  const label = { local: "Sur la machine de MemoDoc (NAS ou PC)", supabase: "Supabase", s3: "Cloud S3", webdav: "WebDAV" }[info.kind];
   return [
     h("p", { class: "muted", style: "margin-top:0" }, "Choisissez où MemoDoc range les documents, les photos et les sauvegardes. Vous pouvez changer quand vous voulez : MemoDoc copie tout dans le nouvel espace."),
     h("div", { class: "card" }, h("div", { class: "set" }, h("span", {}, "Espace actuel"), h("b", {}, label)),
@@ -1439,7 +1449,7 @@ export async function viewStorage() {
 export const appLink = (hash) => location.href.split("#")[0] + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796085606")).default;
+  const qrcode = (await import("./qrcode.js?v=1796086423")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1679,4 +1689,127 @@ async function twofaCard() {
         } }, "Activer"),
         h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
     } }, "Activer la double sécurité"));
+}
+
+// ================================================================ Comptes et mots de passe (MemoDoc ou Supabase), adresse mail, déménagement
+
+export async function viewAccountsProvider() {
+  if (!state.me.is_admin) return h("p", {}, "Réservé au chef de famille.");
+  const info = await api.get("/api/auth-provider");
+  let kind = info.provider;
+  const field = (label, attrs) => { const i = h("input", { class: "field", autocomplete: "off", ...attrs }); return [i, [h("label", { class: "lbl" }, label), i]]; };
+  const [url, urlF] = field("Adresse du projet", { value: info.url, placeholder: "ex. https://abcd.supabase.co" });
+  const [pub, pubF] = field("Clé publique (publishable)", { value: info.publishable, placeholder: "sb_publishable_…" });
+  const [sec, secF] = field("Clé secrète (secret)", { value: info.secret, type: "password", placeholder: "sb_secret_…" });
+  const err = h("div");
+  const body = () => ({ provider: kind, url: url.value.trim(), publishable: pub.value.trim(), secret: sec.value.trim() });
+  const sbBox = h("div", {}, h("p", { class: "small muted" }, "Sur supabase.com, ouvrez le projet, puis « Project Settings › API Keys ». Copiez l'adresse du projet, la clé publique et la clé secrète. La clé secrète reste chiffrée sur la machine de MemoDoc : elle n'est jamais envoyée aux téléphones."),
+    ...urlF, ...pubF, ...secF);
+  const tabs = h("div", { class: "storetabs" });
+  const box = h("div");
+  const show = () => {
+    tabs.replaceChildren(...[["local", "🖥️ Sur MemoDoc", "La machine de la famille"], ["supabase", "⚡ Supabase", "Service en ligne sécurisé"]].map(([k, t, s]) =>
+      h("button", { type: "button", class: `storetab ${k === kind ? "on" : ""}`, onclick: () => { kind = k; err.replaceChildren(); show(); } }, h("b", {}, t), h("small", {}, s))));
+    box.replaceChildren(kind === "supabase" ? sbBox : h("p", { class: "small muted" }, "Les empreintes des mots de passe restent sur la machine où tourne MemoDoc. En cas d'oubli, un chef de famille donne un mot de passe provisoire."));
+  };
+  show();
+  return [
+    h("p", { class: "muted", style: "margin-top:0" }, "Choisissez qui garde les mots de passe de la famille. Vous pouvez changer quand vous voulez : personne n'a besoin de refaire son mot de passe."),
+    h("div", { class: "card" },
+      h("div", { class: "set" }, h("span", {}, "Actuellement"), h("b", {}, info.provider === "supabase" ? "Chez Supabase" : "Sur MemoDoc")),
+      info.provider === "supabase" ? h("div", { class: "set" }, h("span", {}, "Comptes déjà passés chez Supabase"), h("span", {}, `${info.linked} / ${info.users}`)) : null,
+      info.provider === "supabase" && info.linked < info.users ? h("p", { class: "small muted", style: "margin:6px 0 0" }, "Les autres passent tout seuls à leur prochaine connexion.") : null,
+      h("p", { class: "small muted", style: "margin:6px 0 0" }, "Dans tous les cas, les vrais mots de passe ne sont jamais enregistrés : seulement une empreinte impossible à retourner.")),
+    h("h2", {}, "Changer"), tabs, box, err,
+    h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+      h("button", { class: "btn sec", onclick: async (e) => {
+        if (kind !== "supabase") { toast("Rien à tester"); return; }
+        e.target.disabled = true; err.replaceChildren();
+        try { await api.post("/api/auth-provider/test", body()); toast("Supabase répond, la clé est bonne"); } catch (x) { err.replaceChildren(errBox(x)); }
+        e.target.disabled = false;
+      } }, "Tester"),
+      h("button", { class: "btn", onclick: async (e) => {
+        if (!await ask(kind === "supabase" ? "Confier les mots de passe à Supabase ?" : "Garder les mots de passe sur MemoDoc ?")) return;
+        e.target.disabled = true; err.replaceChildren();
+        try { await api.put("/api/auth-provider", body()); toast("Enregistré"); rerender(); } catch (x) { err.replaceChildren(errBox(x)); e.target.disabled = false; }
+      } }, "Utiliser ce choix")),
+  ];
+}
+
+async function emailCard() {
+  const st = await api.get("/api/me/email").catch(() => ({ email: "", reset_by_mail: false }));
+  const inp = h("input", { class: "field", type: "email", value: st.email, placeholder: "prenom@exemple.fr", autocomplete: "email", "aria-label": "Mon adresse mail" });
+  return h("div", { class: "card" }, h("h3", {}, "✉️ Mon adresse mail"),
+    h("p", { class: "small muted", style: "margin:0 0 8px" }, st.reset_by_mail ? "Elle sert à recevoir un lien si vous oubliez votre mot de passe. Elle n'est montrée à personne." : "Elle servira à recevoir un lien si vous oubliez votre mot de passe. Elle n'est montrée à personne."),
+    inp, h("button", { class: "btn sec", onclick: async () => { try { const r = await api.put("/api/me/email", { email: inp.value }); inp.value = r.email; toast("Enregistré"); } catch (x) { toast(x.message); } } }, "Enregistrer"));
+}
+
+function forgotSheet(prefill = "") {
+  const login = h("input", { class: "field", value: prefill, autocapitalize: "none", placeholder: "Identifiant ou adresse mail" });
+  const out = h("div");
+  const close = sheet(h("form", { onsubmit: async (e) => {
+    e.preventDefault(); out.replaceChildren();
+    try { await api.post("/api/password-forgot", { login: login.value }); out.replaceChildren(h("div", { class: "hint" }, "Si un compte avec une adresse mail correspond, un lien vient d'être envoyé. Regardez aussi dans les courriers indésirables.")); }
+    catch (x) { out.replaceChildren(errBox(x)); }
+  } }, h("h2", {}, "Mot de passe oublié"),
+    h("p", { class: "small muted" }, "Tapez votre identifiant. Si une adresse mail est enregistrée dans vos réglages, vous recevez un lien pour choisir un nouveau mot de passe. Sinon, demandez à un chef de famille : il peut vous donner un mot de passe provisoire."),
+    login, out, h("button", { class: "btn", type: "submit" }, "Recevoir le lien"), h("button", { class: "btn ghost", type: "button", onclick: () => close() }, "Fermer")));
+}
+
+export function viewNewPassword(token) {
+  const p1 = h("input", { class: "field", type: "password", minlength: 8, required: true, autocomplete: "new-password", id: "np1" });
+  const p2 = h("input", { class: "field", type: "password", minlength: 8, required: true, autocomplete: "new-password", id: "np2" });
+  const err = h("div");
+  return h("form", { class: "login", onsubmit: async (e) => {
+    e.preventDefault(); err.replaceChildren();
+    if (p1.value !== p2.value) { err.replaceChildren(errBox(new Error("Les deux mots de passe ne sont pas pareils."))); return; }
+    try {
+      const r = await api.post("/api/password-reset", { access_token: token, password: p1.value });
+      history.replaceState(null, "", location.pathname + location.search + "#/connexion");
+      document.querySelector("#app").replaceChildren(h("div", { class: "login" }, h("h1", {}, "C'est fait"), h("p", {}, `Votre nouveau mot de passe est enregistré. Connectez-vous avec l'identifiant « ${r.username} ».`),
+        h("button", { class: "btn", onclick: () => location.reload() }, "Se connecter")));
+    } catch (x) { err.replaceChildren(errBox(x)); }
+  } }, h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }), h("h1", {}, "Nouveau mot de passe"),
+    h("label", { class: "lbl", for: "np1" }, "Nouveau mot de passe (8 caractères minimum)"), p1,
+    h("label", { class: "lbl", for: "np2" }, "Encore une fois"), p2, err, h("button", { class: "btn", type: "submit" }, "Enregistrer"));
+}
+
+export async function viewMove() {
+  if (!state.me.is_admin) return h("p", {}, "Réservé au chef de famille.");
+  const st = await api.get("/api/storage").catch(() => ({ kind: "local" }));
+  const pw = h("input", { class: "field", type: "password", autocomplete: "current-password", "aria-label": "Votre mot de passe" });
+  const files = h("input", { type: "checkbox", checked: st.kind === "local" });
+  const err = h("div");
+  return [
+    h("p", { class: "muted", style: "margin-top:0" }, "Pour changer MemoDoc de place (d'un hébergement en ligne vers un NAS, d'un NAS vers un autre…) : exportez toute la famille dans un seul fichier, installez MemoDoc ailleurs, puis importez ce fichier à la première ouverture."),
+    h("div", { class: "card" }, h("h3", {}, "📦 Exporter toute la famille"),
+      h("p", { class: "small muted", style: "margin:0 0 8px" }, "Le fichier contient l'arbre, les comptes (avec leurs mots de passe protégés), les réglages et les messages. Gardez-le en lieu sûr : il donne accès à la famille."),
+      h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Mettre aussi les papiers et les photos"),
+        h("small", { class: "muted" }, st.kind === "local" ? "Conseillé : ils sont sur cette machine." : "Pas utile : ils sont dans votre espace en ligne, la nouvelle installation s'y branchera toute seule.")), files),
+      h("label", { class: "lbl" }, "Votre mot de passe, pour confirmer"), pw, err,
+      h("button", { class: "btn", onclick: async (e) => {
+        e.target.disabled = true; err.replaceChildren();
+        try {
+          const blob = await api.post("/api/export", { password: pw.value, files: files.checked });
+          const a = h("a", { href: URL.createObjectURL(blob), download: `memodoc-famille-${new Date().toISOString().slice(0, 10)}.zip` });
+          document.body.append(a); a.click(); a.remove(); pw.value = ""; toast("Fichier téléchargé");
+        } catch (x) { err.replaceChildren(errBox(x)); }
+        e.target.disabled = false;
+      } }, "Télécharger le fichier")),
+    h("div", { class: "card" }, h("h3", {}, "📥 Importer sur la nouvelle installation"),
+      h("p", { class: "small muted", style: "margin:0" }, "Sur le nouveau MemoDoc, à la première ouverture, touchez « J'ai déjà une famille MemoDoc » et choisissez le fichier. Tout revient : mêmes identifiants, mêmes mots de passe, mêmes papiers.")),
+  ];
+}
+
+function importBox() {
+  const err = h("div");
+  const file = h("input", { type: "file", accept: ".zip,application/zip", class: "field" });
+  return h("div", { class: "card", style: "margin-top:18px" }, h("h3", {}, "J'ai déjà une famille MemoDoc"),
+    h("p", { class: "small muted", style: "margin:0 0 8px" }, "Vous déménagez ? Choisissez le fichier exporté depuis l'ancien MemoDoc (Réglages › Déménager MemoDoc)."),
+    file, err, h("button", { type: "button", class: "btn sec", onclick: async (e) => {
+      if (!file.files[0]) { err.replaceChildren(errBox(new Error("Choisissez d'abord le fichier."))); return; }
+      e.target.disabled = true; err.replaceChildren();
+      try { const fd = new FormData(); fd.append("file", file.files[0]); const r = await api.form("/api/import", fd); toast(`Famille importée${r.files ? ` (${r.files} fichiers)` : ""}`); location.hash = "#/connexion"; location.reload(); }
+      catch (x) { err.replaceChildren(errBox(x)); e.target.disabled = false; }
+    } }, "Importer la famille"));
 }

@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796085606";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796085606";
-import { makeSeedPages, SEED } from "./seed.js?v=1796085606";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796086423";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796086423";
+import { makeSeedPages, SEED } from "./seed.js?v=1796086423";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -413,6 +413,12 @@ export async function handle(method, url, body) {
     }
     localStorage.setItem(SESSION, String(usr.id)); return { ok: true };
   }
+  // ---------------------------------------------------------- Mot de passe oublié (démo : aucun mail n'est envoyé)
+  if (path === "/api/password-forgot" && method === "GET") return { by_mail: (db.auth?.provider || "local") === "supabase" };
+  if (path === "/api/password-forgot") {
+    if ((db.auth?.provider || "local") !== "supabase") fail(400, "Demandez au chef de famille de vous débloquer (Réglages › Comptes). Dans la démo, le mot de passe est demo1234.");
+    return { ok: true };
+  }
   // ---------------------------------------------------------- Rejoindre la famille avec le code (démo)
   const JOIN_REL = { child: "Enfant de", parent: "Parent de", spouse: "Époux / épouse de", sibling: "Frère / sœur de" };
   db.join ||= { code: "SAID-K7P2QX", enabled: true, requests: [{ id: 1, first_name: "Samir", last_name: "Mze", sex: "M", birth_date: "1991-03-14", relation: "sibling", rel_member_id: 32,
@@ -593,16 +599,37 @@ export async function handle(method, url, body) {
     const check = (b) => {
       const c = b.cfg || {};
       if (b.kind === "s3" && !(c.endpoint && c.bucket && c.access_key && c.secret_key)) fail(400, "Remplissez l'adresse, le nom de l'espace (bucket) et les deux clés.");
+      if (b.kind === "supabase" && !(c.sb_project && c.sb_access_key && c.sb_secret_key)) fail(400, "Remplissez l'adresse du projet Supabase et les deux clés S3 (Supabase › Storage › S3).");
       if (b.kind === "webdav" && !(c.url && c.username)) fail(400, "Remplissez l'adresse WebDAV, l'identifiant et le mot de passe.");
     };
     if (path === "/api/storage" && method === "GET") {
-      const mask = (k, c) => Object.fromEntries(Object.entries(c).map(([x, v]) => [x, ["secret_key", "password"].includes(x) && v ? "••••••••" : v]));
+      const mask = (k, c) => Object.fromEntries(Object.entries(c).map(([x, v]) => [x, ["secret_key", "sb_secret_key", "password"].includes(x) && v ? "••••••••" : v]));
       return { kind: db.storage.kind, cfg: mask(db.storage.kind, db.storage.cfg), move: { running: false, done: 0, total: 0, error: "" }, last_backup: db.storage.last_backup,
         documents: db.docs.length, size_mb: Math.round(db.docs.reduce((a, d) => a + (d.size || 0), 0) / 1e5) / 10, data_dir: "démo" };
     }
     if (path === "/api/storage/test") { check(body); await new Promise((r) => setTimeout(r, 600)); return body.kind === "local" ? { ok: true, free_gb: 1840.5 } : { ok: true }; }
     if (path === "/api/storage" && method === "PUT") { check(body); db.storage.kind = body.kind; db.storage.cfg = body.cfg || {}; save(); return { ok: true }; }
     if (path === "/api/storage/backup") { db.storage.last_backup = new Date().toISOString().slice(0, 19); save(); return { name: "sauvegarde/miff-" + db.storage.last_backup.slice(0, 10) + ".db" }; }
+  }
+  // ---------------------------------------------------------- Comptes et mots de passe, adresse mail, déménagement (simulés)
+  if (path.startsWith("/api/auth-provider")) {
+    if (!user.is_admin) fail(403, "Réservé au chef de famille.");
+    db.auth ||= { provider: "local", url: "", publishable: "", secret: "" };
+    const check = (b) => { if (b.provider === "supabase" && !(/supabase\.co/.test(b.url || "") && (b.secret || db.auth.secret))) fail(400, "Remplissez l'adresse du projet Supabase et collez la clé secrète."); };
+    if (path === "/api/auth-provider/test") { check(body); await new Promise((r) => setTimeout(r, 500)); return { ok: true }; }
+    if (method === "PUT") { check(body); db.auth = { ...db.auth, ...body, secret: body.secret && !body.secret.startsWith("••") ? body.secret : db.auth.secret }; save(); }
+    return { provider: db.auth.provider, url: db.auth.url, publishable: db.auth.publishable, secret: db.auth.secret ? "••••••••" : "",
+      users: db.users.length, linked: db.auth.provider === "supabase" ? db.users.length : 0, redirect: "" };
+  }
+  if (path === "/api/me/email" && method === "GET") return { email: user.email || "", reset_by_mail: (db.auth?.provider || "local") === "supabase" };
+  if (path === "/api/me/email" && method === "PUT") {
+    const e = String(body.email || "").trim().toLowerCase();
+    if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) fail(400, "Adresse mail invalide.");
+    user.email = e; save(); return { ok: true, email: e };
+  }
+  if (path === "/api/export") {
+    if (body.password !== user.password) fail(400, "Mot de passe incorrect.");
+    return new Blob([JSON.stringify({ app: "MemoDoc", demo: true, date: new Date().toISOString(), people: db.members.length })], { type: "application/zip" });
   }
   // ---------------------------------------------------------- Automatisations (boîte mail simulée)
   if (path === "/api/autos" && method === "GET") {
