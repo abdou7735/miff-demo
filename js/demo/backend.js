@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » Miff tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796083087";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796083087";
-import { makeSeedPages, SEED } from "./seed.js?v=1796083087";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796083832";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796083832";
+import { makeSeedPages, SEED } from "./seed.js?v=1796083832";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -43,6 +43,23 @@ async function fakeMailDoc(title, from) {
   g.font = "26px sans-serif";
   ["Document reçu par mail et rangé automatiquement par Miff.", "Exemple de démonstration.", "", `Date : ${new Date().toLocaleDateString("fr-FR")}`].forEach((l, i) => g.fillText(l, 70, 360 + i * 46));
   return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+}
+
+// ------------------------------------------------------------ Double sécurité (TOTP, RFC 6238)
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function b32enc(bytes) { let bits = "", out = ""; for (const b of bytes) bits += b.toString(2).padStart(8, "0"); for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)]; return out; }
+function b32dec(s) { let bits = ""; for (const ch of s.toUpperCase().replace(/=+$/, "")) bits += B32.indexOf(ch).toString(2).padStart(5, "0"); const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return new Uint8Array(out); }
+async function totp(secret, t) {
+  const key = await crypto.subtle.importKey("raw", b32dec(secret), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const ctr = new ArrayBuffer(8); new DataView(ctr).setUint32(4, Math.floor(t / 30));
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, ctr)); const o = mac[19] & 15;
+  return String(((mac[o] & 127) << 24 | mac[o + 1] << 16 | mac[o + 2] << 8 | mac[o + 3]) % 1e6).padStart(6, "0");
+}
+async function totpCheck(usr, code) {
+  const c = String(code).replace(/[^0-9a-z]/gi, "").toLowerCase(); const now = Date.now() / 1000;
+  if (/^\d{6}$/.test(c)) for (const d of [-1, 0, 1]) { const step = Math.floor(now / 30) + d; if ((await totp(usr.twofa.secret, step * 30)) === c && step > usr.twofa.last) { usr.twofa.last = step; save(); return true; } }
+  const i = usr.twofa.backup.indexOf(c); if (i >= 0) { usr.twofa.backup.splice(i, 1); save(); return true; }
+  return false;
 }
 
 // ------------------------------------------------------------ Photos de vérification (démo)
@@ -390,6 +407,10 @@ export async function handle(method, url, body) {
     const jr = (db.join?.requests || []).find((r) => ["pending", "info"].includes(r.status) && r.username === (body.username || "").trim() && r.password === body.password);
     if (!usr && jr) fail(403, jr.status === "info" ? "Un chef de famille vous pose une question avant d'accepter votre demande." : "Votre demande pour rejoindre la famille attend l'accord d'un chef de famille.");
     if (!usr || usr.password !== body.password) fail(401, "Identifiant ou mot de passe incorrect.");
+    if (usr.twofa?.enabled) {
+      if (!String(body.code || "").trim()) fail(428, "Tapez le code à 6 chiffres de votre appli d'authentification.");
+      if (!(await totpCheck(usr, body.code))) fail(401, "Code incorrect.");
+    }
     localStorage.setItem(SESSION, String(usr.id)); return { ok: true };
   }
   // ---------------------------------------------------------- Rejoindre la famille avec le code (démo)
@@ -517,7 +538,30 @@ export async function handle(method, url, body) {
       t.is_admin = !!body.is_admin; save(); return { ok: true };
     }
   }
-  if (path === "/api/accounts") return db.users.map((x) => { const mm = db.members.find((y) => y.id === x.member_id); return { id: x.id, username: x.username, is_admin: x.is_admin, member_id: x.member_id, first_name: mm.first_name, last_name: mm.last_name }; });
+  if (path === "/api/2fa") return { enabled: !!user.twofa?.enabled, backup_left: user.twofa?.enabled ? user.twofa.backup.length : 0 };
+  if (path === "/api/2fa/setup") {
+    if (user.twofa?.enabled) fail(400, "La double sécurité est déjà activée.");
+    const bytes = crypto.getRandomValues(new Uint8Array(20)); const secret = b32enc(bytes);
+    user.twofa = { secret, enabled: false, backup: [], last: 0 }; save();
+    return { secret: secret.match(/.{1,4}/g).join(" "), uri: `otpauth://totp/Miff:${user.username}?secret=${secret}&issuer=Miff&digits=6&period=30` };
+  }
+  if (path === "/api/2fa/enable") {
+    if (!user.twofa || user.twofa.enabled) fail(400, "Recommencez l'activation.");
+    const now = Date.now() / 1000; const c = String(body.code || "").replace(/\D/g, "");
+    let ok = false; for (const d of [-1, 0, 1]) if ((await totp(user.twofa.secret, now + d * 30)) === c) ok = true;
+    if (!ok) fail(400, "Code incorrect. Vérifiez l'heure du téléphone et tapez le code affiché maintenant.");
+    const codes = Array.from({ length: 10 }, () => [0, 1].map(() => Math.random().toString(16).slice(2, 6)).join("-"));
+    Object.assign(user.twofa, { enabled: true, backup: codes.map((x) => x.replace("-", "")), last: Math.floor(now / 30) }); save();
+    return { ok: true, backup_codes: codes };
+  }
+  if (path === "/api/2fa/disable") { if (body.password !== user.password) fail(400, "Mot de passe incorrect."); delete user.twofa; save(); return { ok: true }; }
+  if (R(/^\/api\/accounts\/(\d+)\/2fa-reset$/)) {
+    if (!user.is_admin) fail(403, "Réservé à l'administrateur");
+    if (Number(m[1]) === user.id) fail(400, "Demandez à un autre chef de famille.");
+    const t = db.users.find((x) => x.id === Number(m[1])); if (t) { delete t.twofa; notify(t.member_id, "join", "La double sécurité de votre compte a été retirée par un chef de famille. Réactivez-la dans Réglages.", "#/reglages"); }
+    save(); return { ok: true };
+  }
+  if (path === "/api/accounts") return db.users.map((x) => { const mm = db.members.find((y) => y.id === x.member_id); return { id: x.id, username: x.username, is_admin: x.is_admin, member_id: x.member_id, has_2fa: x.twofa?.enabled ? 1 : 0, first_name: mm.first_name, last_name: mm.last_name }; });
   if (R(/^\/api\/accounts\/(\d+)\/reset$/)) { const t = db.users.find((x) => x.id === Number(m[1])); const pw = Math.random().toString(36).slice(2, 10); t.password = pw; save(); return { temporary_password: pw }; }
 
   // Arbre

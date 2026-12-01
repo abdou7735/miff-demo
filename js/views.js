@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796083087";
-import { openScanner } from "./scanner.js?v=1796083087";
-import { drawTree, familyView } from "./tree.js?v=1796083087";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796083087";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796083087";
+import { api } from "./api.js?v=1796083832";
+import { openScanner } from "./scanner.js?v=1796083832";
+import { drawTree, familyView } from "./tree.js?v=1796083832";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796083832";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796083832";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -132,10 +132,14 @@ export function viewLogin() {
   const err = h("div");
   const u = h("input", { class: "field", autocomplete: "username", autocapitalize: "none", id: "u" });
   const p = h("input", { class: "field", type: "password", autocomplete: "current-password", id: "p" });
+  const code = h("input", { class: "field", id: "otp", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "123 456" });
+  const codeBox = h("div", { hidden: true }, h("label", { class: "lbl", for: "otp" }, "Code de l'appli d'authentification"), code,
+    h("p", { class: "small muted", style: "margin:4px 0 0" }, "Téléphone perdu ? Tapez un code de secours, ou demandez à un autre chef de famille de débloquer votre compte."));
   const go = async (e) => {
     e.preventDefault(); err.replaceChildren();
-    try { await api.post("/api/login", { username: u.value, password: p.value }); location.hash = "#/arbre"; location.reload(); }
+    try { await api.post("/api/login", { username: u.value, password: p.value, code: code.value }); location.hash = "#/arbre"; location.reload(); }
     catch (x) {
+      if (x.status === 428) { codeBox.hidden = false; code.focus(); err.replaceChildren(h("div", { class: "hint" }, x.message)); return; }
       err.replaceChildren(errBox(x));
       if (x.status === 403) {
         const st = await api.post("/api/join-status", { username: u.value, password: p.value }).catch(() => null);
@@ -148,7 +152,7 @@ export function viewLogin() {
     h("h1", {}, "Bienvenue sur Miff"),
     h("p", {}, "L'arbre et les papiers de la famille, rangés à la maison."),
     h("label", { class: "lbl", for: "u" }, "Identifiant"), u,
-    h("label", { class: "lbl", for: "p" }, "Mot de passe"), p,
+    h("label", { class: "lbl", for: "p" }, "Mot de passe"), p, codeBox,
     err, h("button", { class: "btn", type: "submit" }, "Se connecter"),
     NATIVE ? h("p", { class: "small muted", style: "margin-top:14px" }, "Serveur : ", server.url, " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); localStorage.removeItem("miff-server"); location.reload(); } }, "changer")) : null,
     DEMO ? h("div", { class: "hint" }, "Démonstration : identifiant ", h("b", {}, "ambdoulhafour"), " (ou youssra, ibrahim, ines), mot de passe ", h("b", {}, "demo1234"), ".")
@@ -866,6 +870,10 @@ export async function viewSettings() {
           try { await api.put(`/api/accounts/${a.id}/admin`, { is_admin: e.target.checked }); toast(e.target.checked ? `${a.first_name} est chef de famille` : "C'est noté"); if (a.member_id === me.member.id && !e.target.checked) location.reload(); }
           catch (x) { e.target.checked = !e.target.checked; toast(x.message); }
         } }), h("span", {}))),
+        a.has_2fa && a.member_id !== me.member.id ? h("button", { class: "chip", title: "Téléphone perdu : retirer sa double sécurité", onclick: async () => {
+          if (!await ask(`${a.first_name} a perdu son téléphone ? Retirer sa double sécurité ? Il pourra la réactiver ensuite.`)) return;
+          try { await api.post(`/api/accounts/${a.id}/2fa-reset`); toast("Double sécurité retirée"); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (x) { toast(x.message); }
+        } }, "🔐 Débloquer") : null,
         a.member_id === me.member.id ? h("span", { class: "small muted" }, "vous") : h("button", { class: "chip", onclick: async () => {
           if (!await ask(`Donner un mot de passe provisoire à ${a.first_name} ?`)) return;
           const r = await api.post(`/api/accounts/${a.id}/reset`);
@@ -873,7 +881,7 @@ export async function viewSettings() {
         } }, "Mot de passe oublié"))))),
       without.length ? h("div", { class: "hint" }, "Pas encore de compte : ", without.map((m) => m.first_name).join(", "), ". Ouvrez leur fiche dans l'arbre et touchez « Inviter ».") : null);
   }
-  out.push(h("h2", {}, "Sécurité"), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
+  out.push(h("h2", {}, "Sécurité"), await twofaCard(), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
     h("button", { class: "btn danger", onclick: async () => { await api.post("/api/logout"); location.hash = "#/connexion"; location.reload(); } }, "Se déconnecter"),
     h("p", { class: "small muted", style: "text-align:center;margin-top:20px" }, `Miff ${me.ocr ? "· lecture automatique active" : "· lecture automatique indisponible (Tesseract manquant)"}`));
   return out;
@@ -1430,7 +1438,7 @@ export async function viewStorage() {
 export const appLink = (hash) => location.href.split("#")[0] + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796083087")).default;
+  const qrcode = (await import("./qrcode.js?v=1796083832")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1624,4 +1632,47 @@ export function viewConnect() {
     h("p", {}, "Tapez l'adresse du Miff de votre famille. Le chef de famille vous l'a envoyée avec votre invitation."),
     h("label", { class: "lbl", for: "srv" }, "Adresse"), url,
     err, h("button", { class: "btn", type: "submit" }, "Continuer"));
+}
+
+
+// ================================================================ Double sécurité
+
+async function twofaCard() {
+  const st = await api.get("/api/2fa").catch(() => null);
+  if (!st) return null;
+  const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+  if (st.enabled) return h("div", { class: "card" }, h("div", { class: "set" }, h("h3", { style: "margin:0" }, "🔐 Double sécurité"), h("span", { class: "tag ok" }, "Activée")),
+    h("p", { class: "small muted", style: "margin:4px 0 8px" }, `À chaque connexion sur un nouvel appareil, Miff demande le code de votre appli. Codes de secours restants : ${st.backup_left}.`),
+    h("button", { class: "btn ghost", onclick: () => {
+      const pw = h("input", { class: "field", type: "password", autocomplete: "current-password" }); const err = h("div");
+      const close = sheet(h("h2", {}, "Désactiver la double sécurité"), h("p", { class: "muted" }, "Pour confirmer, tapez votre mot de passe."), pw, err,
+        h("button", { class: "btn danger", onclick: async () => { try { await api.post("/api/2fa/disable", { password: pw.value }); close(); toast("Désactivée"); rerender(); } catch (x) { err.replaceChildren(errBox(x)); } } }, "Désactiver"),
+        h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
+    } }, "Désactiver"));
+  return h("div", { class: "card" }, h("h3", { style: "margin:0" }, "🔐 Double sécurité"),
+    h("p", { class: "small muted", style: "margin:4px 0 8px" }, state.me.is_admin
+      ? "Conseillé pour les chefs de famille : en plus du mot de passe, un code à 6 chiffres donné par une appli sur votre téléphone. Même si quelqu'un vole votre mot de passe, il ne peut pas entrer."
+      : "En plus du mot de passe, un code à 6 chiffres donné par une appli sur votre téléphone."),
+    h("button", { class: "btn sec", onclick: async () => {
+      let s0; try { s0 = await api.post("/api/2fa/setup"); } catch (x) { toast(x.message); return; }
+      const code = h("input", { class: "field", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "123 456" }); const err = h("div");
+      const close = sheet(h("h2", {}, "Activer la double sécurité"),
+        h("p", {}, h("b", {}, "1. "), "Installez une appli d'authentification gratuite : Google Authenticator, Microsoft Authenticator ou 2FAS."),
+        h("p", {}, h("b", {}, "2. "), "Dans l'appli, touchez « + » et scannez ce QR code :"),
+        await qrBox(s0.uri, "QR code pour l'appli d'authentification"),
+        h("p", { class: "small muted", style: "text-align:center" }, "Sur ce téléphone ? Copiez plutôt la clé : ", h("b", { style: "user-select:all" }, s0.secret)),
+        h("p", {}, h("b", {}, "3. "), "Tapez le code à 6 chiffres affiché par l'appli :"), code, err,
+        h("button", { class: "btn", onclick: async () => {
+          try {
+            const r = await api.post("/api/2fa/enable", { code: code.value });
+            close();
+            sheet(h("h2", {}, "C'est activé !"),
+              h("p", {}, "Gardez ces ", h("b", {}, "codes de secours"), " en lieu sûr (photo, papier). Chacun sert une seule fois si vous perdez votre téléphone."),
+              h("div", { class: "backupcodes" }, r.backup_codes.map((c) => h("code", {}, c))),
+              h("button", { class: "btn sec", onclick: () => navigator.clipboard?.writeText(r.backup_codes.join("\n")).then(() => toast("Copiés")) }, "Copier les codes"),
+              h("button", { class: "btn", onclick: (e) => { e.target.closest(".sheet")?.remove(); rerender(); } }, "J'ai noté mes codes"));
+          } catch (x) { err.replaceChildren(errBox(x)); }
+        } }, "Activer"),
+        h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
+    } }, "Activer la double sécurité"));
 }
