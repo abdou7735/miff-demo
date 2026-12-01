@@ -22,6 +22,7 @@ const ROUTES = [
   [/^#\/stockage$/, "Stockage", "reglages", () => V.viewStorage(), "#/reglages"],
   [/^#\/a-verifier$/, "À vérifier", "documents", () => V.viewReview(), "#/documents"],
   [/^#\/visibilite$/, "Visibilité par défaut", "reglages", () => V.viewVisibility(), "#/reglages"],
+  [/^#\/cles$/, "Mes clés", "reglages", () => V.viewKeys(), "#/reglages"],
   [/^#\/automatisations$/, "Automatisations", "reglages", () => V.viewAutos(), "#/reglages"],
   [/^#\/ajouter-famille$/, "Ajouter ma famille", "reglages", () => V.viewAddFamily(), "#/arbre"],
   [/^#\/comptes$/, "Comptes et mots de passe", "reglages", () => V.viewAccountsProvider(), "#/reglages"],
