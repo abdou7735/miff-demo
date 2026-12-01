@@ -402,15 +402,14 @@ export async function viewPerson(id) {
   info("job", "Métier", p.job);
   info("phone", "Téléphone", p.phone && h("a", { href: `tel:${p.phone.replace(/\s/g, "")}` }, p.phone));
   info("email", "E-mail", p.email && h("a", { href: `mailto:${p.email}` }, p.email));
-  const actions = [];
-  actions.push(h("div", { class: "row" },
-    h("button", { class: "btn sec", onclick: () => { state.tree = { focus: (p.spouses.length || p.children.length) ? p.id : null, center: p.id }; location.hash = "#/arbre"; } }, "Voir sa famille dans l'arbre"),
-    !isMe && p.has_account ? h("a", { class: "btn sec", href: `#/chat/${dmKey(state.me.member.id, p.id)}` }, `Écrire à ${p.first_name}`) : null));
-  if (p.can_edit) actions.push(h("div", { class: "row" },
-    h("button", { class: "btn sec", onclick: () => editPerson(p) }, "Modifier la fiche"),
-    h("button", { class: "btn sec", onclick: () => privacySheet(p, isMe) }, isMe ? "Ce que la famille voit" : "Infos visibles")));
-  actions.push(h("button", { class: "btn", onclick: () => addMemberSheet(p.id) }, isMe ? "+ Ajouter un membre de ma famille" : `+ Ajouter un membre de la famille de ${p.first_name}`));
-  if (state.me.is_admin && !p.has_account && p.child) actions.push(h("button", { class: "btn", onclick: async () => {
+  // Les actions, rangées en quelques petits boutons ; chacun ouvre un menu court.
+  const menu = (title, items) => {
+    const list = items.filter(Boolean);
+    const close = sheet(h("h2", {}, title), h("div", { class: "menulist" }, list.map(([ic, label, fn, danger]) =>
+      h("button", { class: `menuitem ${danger ? "danger" : ""}`, onclick: () => { close(); fn(); } }, h("span", { class: "mi" }, ic), label))),
+      h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
+  };
+  const growUp = async () => {
     if (!await ask(`${p.first_name} est assez grand pour avoir son compte ? Sa fiche deviendra la sienne.`)) return;
     try {
       const r = await api.post(`/api/family/${p.id}/account`, {});
@@ -419,15 +418,32 @@ export async function viewPerson(id) {
         : h("button", { class: "chip", onclick: async () => { await navigator.clipboard?.writeText(text); toast("Copié"); } }, "Copier");
       sheet(h("div", {}, h("h2", {}, `Le compte de ${p.first_name}`), accountBox(r, btn)));
     } catch (e) { toast(e.message); }
-  } }, `Créer le compte de ${p.first_name} (il a grandi)`));
-  else if (state.me.is_admin && !p.has_account && !p.deceased) actions.push(h("button", { class: "btn", onclick: () => inviteSheet(p) }, `Inviter ${p.first_name} sur MemoDoc`));
-  if (state.me.is_admin && !p.has_account) actions.push(h("button", { class: "btn danger", onclick: async () => {
+  };
+  const remove = async () => {
     if (!await ask(`Retirer ${p.first_name} de l'arbre ?`)) return;
     try { await api.del(`/api/members/${p.id}`); toast("Personne retirée"); location.hash = "#/arbre"; } catch (e) { toast(e.message); }
-  } }, "Retirer de l'arbre"));
+  };
+  const admin = state.me.is_admin;
+  const accountItems = [
+    admin && !p.has_account && p.child ? ["🎓", `Créer le compte de ${p.first_name} (il a grandi)`, growUp] : null,
+    admin && !p.has_account && !p.child && !p.deceased ? ["✉️", `Inviter ${p.first_name} sur MemoDoc`, () => inviteSheet(p)] : null,
+    admin && !p.has_account ? ["🗑", "Retirer de l'arbre", remove, true] : null,
+  ].filter(Boolean);
+  const tile = (ic, label, fn) => h("button", { class: "acttile", onclick: fn }, h("span", { class: "ai" }, ic), h("span", {}, label));
+  const actions = [h("div", { class: "acttiles" },
+    tile("🌳", "Arbre", () => { state.tree = { focus: (p.spouses.length || p.children.length) ? p.id : null, center: p.id }; location.hash = "#/arbre"; }),
+    !isMe && p.has_account ? tile("💬", "Écrire", () => { location.hash = `#/chat/${dmKey(state.me.member.id, p.id)}`; }) : null,
+    tile("➕", "Ajouter", () => addMemberSheet(p.id)),
+    p.can_edit ? tile("✏️", "Modifier", () => menu(isMe ? "Ma fiche" : `La fiche de ${p.first_name}`, [
+      ["✏️", "Modifier les informations", () => editPerson(p)],
+      ["📷", "Changer la photo", () => photoSheet(p)],
+      ["👁", isMe ? "Ce que la famille voit" : "Infos visibles par la famille", () => privacySheet(p, isMe)],
+    ])) : null,
+    accountItems.length ? tile("⋯", "Plus", () => menu(p.first_name, accountItems)) : null)];
   return [
     h("div", { class: "prof" }, p.can_edit ? h("button", { class: "avbtn", "aria-label": "Changer la photo", onclick: () => photoSheet(p) }, av(p, "big"), h("span", { class: "avedit" }, "📷")) : av(p, "big"), h("div", {}, h("h2", {}, fullName(p)),
       h("div", { class: "muted" }, [p.relation, years(p), p.has_account ? "a un compte" : p.child ? "enfant · fiche gérée par la famille proche" : p.deceased ? null : "pas encore de compte"].filter(Boolean).join(" · ")))),
+    ...actions,
     infos.length ? h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" }, infos)) : null,
     p.notes ? h("div", { class: "hint" }, p.notes, lock("notes")) : null,
     !p.can_edit && p.hidden_count ? h("p", { class: "muted small" }, `🔒 ${p.first_name} garde ${p.hidden_count > 1 ? p.hidden_count + " infos" : "une info"} pour ${p.sex === "F" ? "elle" : "lui"}.`) : null,
@@ -437,7 +453,6 @@ export async function viewPerson(id) {
     h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" },
       rel("Parents", p.parents), rel(p.spouses.length > 1 ? "Conjoints" : "Conjoint", p.spouses), rel("Frères et sœurs", p.siblings), rel("Enfants", p.children)),
       !p.parents.length && !p.spouses.length && !p.siblings.length && !p.children.length ? h("p", { class: "muted", style: "margin:0" }, "Pas encore de liens dans l'arbre.") : null),
-    ...actions,
   ];
 }
 
