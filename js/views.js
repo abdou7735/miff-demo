@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796158661";
-import { openScanner } from "./scanner.js?v=1796158661";
-import { drawTree, familyView } from "./tree.js?v=1796158661";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796158661";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796158661";
+import { api } from "./api.js?v=1796159281";
+import { openScanner } from "./scanner.js?v=1796159281";
+import { drawTree, familyView } from "./tree.js?v=1796159281";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796159281";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796159281";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -409,10 +409,7 @@ export async function viewPerson(id) {
   if (p.can_edit) actions.push(h("div", { class: "row" },
     h("button", { class: "btn sec", onclick: () => editPerson(p) }, "Modifier la fiche"),
     h("button", { class: "btn sec", onclick: () => privacySheet(p, isMe) }, isMe ? "Ce que la famille voit" : "Infos visibles")));
-  actions.push(h("div", { class: "row" },
-    h("button", { class: "btn sec", onclick: () => editPerson(null, { parent_of: p.id }) }, "+ Parent"),
-    h("button", { class: "btn sec", onclick: () => editPerson(null, { spouse_of: p.id }) }, "+ Conjoint"),
-    h("button", { class: "btn sec", onclick: () => editPerson(null, childDefaults(p)) }, "+ Enfant")));
+  actions.push(h("button", { class: "btn", onclick: () => addMemberSheet(p.id) }, isMe ? "+ Ajouter un membre de ma famille" : `+ Ajouter un membre de la famille de ${p.first_name}`));
   if (state.me.is_admin && !p.has_account && p.child) actions.push(h("button", { class: "btn", onclick: async () => {
     if (!await ask(`${p.first_name} est assez grand pour avoir son compte ? Sa fiche deviendra la sienne.`)) return;
     try {
@@ -1548,7 +1545,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796158661")).default;
+  const qrcode = (await import("./qrcode.js?v=1796159281")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -2058,7 +2055,7 @@ export function docDate(v, long = false) {
 
 // ================================================================ Bouton « + » : ajouter un membre de la famille
 // 1. Le lien (parent, frère ou sœur, enfant, conjoint)  2. Comment : je crée sa fiche / je lui envoie le lien / il a déjà son compte.
-export async function addMemberSheet(toId) {
+export async function addMemberSheet(toId, rel0) {
   await loadMembers();
   const me = state.me;
   const admin = !!me.is_admin;
@@ -2079,10 +2076,10 @@ export async function addMemberSheet(toId) {
       h("h2", {}, "Ajouter un membre de la famille"),
       admin ? [h("label", { class: "lbl" }, "C'est de la famille de…"), whoSel] : null,
       h("div", { class: "lbl" }, to === me.member.id ? "Cette personne est mon / ma…" : `Cette personne est, pour ${nameOf(to)}…`),
-      h("div", { class: "choices" }, RELS.filter(([r]) => allowed(r)).map(([r, l, d]) =>
+      h("div", { class: "choices" }, RELS.filter(([r]) => allowed(r) || to !== me.member.id).map(([r, l, d]) =>
         h("button", { class: "choice", onclick: () => step2(r) }, h("b", {}, l), d ? h("small", { class: "muted" }, d) : null))),
-      admin ? null : h("p", { class: "small muted" }, "Pour ajouter un parent, un frère ou une sœur, envoyez-leur le lien : un chef de famille acceptera leur demande."),
-      admin ? null : h("button", { class: "btn sec", onclick: () => sendLink() }, "🔗 Envoyer le lien pour rejoindre la famille"),
+      admin || to !== me.member.id ? null : h("p", { class: "small muted" }, "Pour ajouter un parent, un frère ou une sœur, envoyez-leur le lien : un chef de famille acceptera leur demande."),
+      admin || to !== me.member.id ? null : h("button", { class: "btn sec", onclick: () => sendLink() }, "🔗 Envoyer le lien pour rejoindre la famille"),
       h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
   };
 
@@ -2095,8 +2092,8 @@ export async function addMemberSheet(toId) {
           h("small", { class: "muted" }, "Prénom, nom, date de naissance… Pour un enfant, une personne décédée, ou quelqu'un qui n'a pas de téléphone.")),
         h("button", { class: "choice", onclick: () => sendLink() }, h("b", {}, "🔗 Je lui envoie le lien"),
           h("small", { class: "muted" }, "Elle crée son profil elle-même, puis un chef de famille accepte.")),
-        h("button", { class: "choice", onclick: () => byUsername(rel) }, h("b", {}, "👤 Elle a déjà son profil"),
-          h("small", { class: "muted" }, "Je l'ajoute tout de suite avec son identifiant."))),
+        allowed(rel) ? h("button", { class: "choice", onclick: () => byUsername(rel) }, h("b", {}, "👤 Elle a déjà son profil"),
+          h("small", { class: "muted" }, "Je l'ajoute tout de suite avec son identifiant.")) : null),
       h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
   };
 
@@ -2153,5 +2150,5 @@ export async function addMemberSheet(toId) {
     setTimeout(() => u.focus(), 200);
   };
 
-  step1();
+  if (rel0) step2(rel0); else step1();
 }
