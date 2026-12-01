@@ -1,6 +1,6 @@
 // Scanner intégré : caméra, cadre vert qui suit la feuille, redressement, plusieurs pages.
-import { api } from "./api.js?v=1796091636";
-import { h, s, toast } from "./ui.js?v=1796091636";
+import { api } from "./api.js?v=1796140528";
+import { h, s, toast } from "./ui.js?v=1796140528";
 
 const canLive = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext);
 
@@ -58,6 +58,18 @@ export function openScanner({ onDone, onCancel }) {
       adjust(img, q);
     } });
 
+  // Une photo déjà dans la galerie du téléphone (sans l'appareil photo).
+  const galleryInput = h("input", { type: "file", accept: "image/*", hidden: true,
+    onchange: async (e) => {
+      const f = e.target.files[0]; e.target.value = "";
+      if (!f) return;
+      stopCam();
+      const img = await normalize(f);
+      const q = await detect(await shrink(img));
+      adjust(img, q);
+    } });
+  const galleryBtn = () => h("button", { class: "camgal", type: "button", onclick: () => galleryInput.click() }, "🖼 Choisir dans la galerie");
+
   function thumbs() {
     const last = pages[pages.length - 1];
     return h("div", { class: "thumbs" }, last ? [h("img", { src: last.url, alt: "" }), h("span", { class: "n" }, pages.length)] : null);
@@ -88,7 +100,7 @@ export function openScanner({ onDone, onCancel }) {
     const overlay = s("svg", {});
     const view = h("div", { class: "view" }, video, overlay);
     const shutter = h("button", { class: "shutter", "aria-label": "Prendre la photo", onclick: () => shoot() });
-    root.append(view, bottom(shutter), h("div", { class: "camhint" }, "Le cadre vert suit les bords de la feuille. La photo est redressée et recadrée automatiquement."), fileInput);
+    root.append(view, bottom(shutter), h("div", { class: "camhint" }, "Le cadre vert suit les bords de la feuille. La photo est redressée et recadrée automatiquement.", h("br"), galleryBtn()), fileInput, galleryInput);
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2880 } }, audio: false });
     } catch (e) {

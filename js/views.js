@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796091636";
-import { openScanner } from "./scanner.js?v=1796091636";
-import { drawTree, familyView } from "./tree.js?v=1796091636";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796091636";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796091636";
+import { api } from "./api.js?v=1796140528";
+import { openScanner } from "./scanner.js?v=1796140528";
+import { drawTree, familyView } from "./tree.js?v=1796140528";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796140528";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796140528";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1535,7 +1535,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796091636")).default;
+  const qrcode = (await import("./qrcode.js?v=1796140528")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1560,8 +1560,8 @@ export async function viewJoin(code0 = "") {
     const rel = h("select", { class: "field" }, REL_LABELS.map(([k, l]) => h("option", { value: k }, l)));
     const who = h("select", { class: "field", required: true }, h("option", { value: "" }, "Choisir une personne"), info.members.map((m) => h("option", { value: m.id }, `${m.first_name} ${m.last_name}`.trim())));
     const note = h("textarea", { class: "field", rows: 2, placeholder: "ex. Je suis le fils aîné d'Ibrahim, je vis à Marseille." });
-    const idPick = photoPick("id", "Pièce d'identité", "Carte d'identité, passeport ou titre de séjour, bien lisible.", "environment");
-    const facePick = photoPick("face", "Photo de mon visage", "Une photo de face, sans lunettes de soleil.", "user");
+    const idPick = photoPick("id", "Pièce d'identité (facultatif)", "Carte d'identité, passeport ou titre de séjour. Vous pouvez aussi envoyer la demande sans.", "environment");
+    const facePick = photoPick("face", "Photo de mon visage (facultatif)", "Une photo de face, sans lunettes de soleil.", "user");
     const u = h("input", { class: "field", autocapitalize: "none", autocomplete: "username", required: true });
     const p = h("input", { class: "field", type: "password", minlength: 8, required: true, autocomplete: "new-password" });
     fn.oninput = () => { u.value = fn.value.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""); };
@@ -1633,14 +1633,18 @@ function photoPick(kind, title, hint, facing) {
   const input = h("input", { type: "file", accept: "image/*", capture: facing, hidden: true });
   const prev = h("div", { class: "verifprev" }, kind === "id" ? "🪪" : "🙂");
   const o = { file: null };
-  input.onchange = async () => {
-    const f = input.files[0]; if (!f) return;
+  const use = async (f) => {
+    if (!f) return;
     try { o.file = await fitJpeg(f, 2400); } catch { o.file = f; }
     prev.replaceChildren(h("img", { src: URL.createObjectURL(o.file), alt: title }));
     btn.textContent = "Changer";
   };
-  const btn = h("button", { class: "btn sec", type: "button", onclick: () => input.click() }, "Prendre la photo");
-  o.el = h("div", { class: "verif" }, prev, h("b", {}, title), h("small", { class: "muted" }, hint), btn, input);
+  const gallery = h("input", { type: "file", accept: "image/*", hidden: true });
+  input.onchange = () => use(input.files[0]);
+  gallery.onchange = () => use(gallery.files[0]);
+  const btn = h("button", { class: "btn sec", type: "button", onclick: () => input.click() }, "📷 Prendre la photo");
+  const galBtn = h("button", { class: "btn ghost", type: "button", onclick: () => gallery.click() }, "🖼 Choisir dans la galerie");
+  o.el = h("div", { class: "verif" }, prev, h("b", {}, title), h("small", { class: "muted" }, hint), btn, galBtn, input, gallery);
   return o;
 }
 
