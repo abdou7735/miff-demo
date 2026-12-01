@@ -162,40 +162,28 @@ export function viewLogin() {
 }
 
 export function viewSetup() {
-  const known = ["Ambdouloih", "Ambdoulhafour", "Youssrine", "Youssra", "Youmna", "Alhadad", "Assad", "Mogni", "Yankoub", "Abder", "Said", ""];
   const f = {};
   const inp = (k, attrs = {}) => (f[k] = h("input", { class: "field", id: k, ...attrs }));
-  const sibBox = h("div", { style: "display:grid;gap:8px" });
-  const addSib = (v = "") => sibBox.append(h("input", { class: "field", value: v, placeholder: "Prénom", "aria-label": "Prénom d'un frère ou d'une sœur" }));
-  known.forEach(addSib);
   const err = h("div");
   const go = async (e) => {
     e.preventDefault(); err.replaceChildren();
     try {
-      await api.post("/api/setup", {
-        first_name: f.first.value, last_name: f.last.value, sex: f.sex.value, username: f.user.value, password: f.pass.value,
-        father: f.father.value, mother: f.mother.value, siblings: [...sibBox.querySelectorAll("input")].map((i) => i.value).filter(Boolean),
-      });
-      location.hash = "#/arbre"; location.reload();
+      await api.post("/api/setup", { first_name: f.first.value, last_name: f.last.value, sex: f.sex.value, username: f.user.value, password: f.pass.value });
+      location.hash = "#/ajouter-famille"; location.reload();
     } catch (x) { err.replaceChildren(errBox(x)); err.scrollIntoView({ behavior: "smooth" }); }
   };
   return h("form", { class: "login", onsubmit: go },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
-    h("h1", {}, "Installer MemoDoc"),
-    h("p", {}, "Première ouverture : créez votre compte (vous serez l'administrateur) et le début de l'arbre."),
-    h("h2", {}, "Vous"),
+    h("h1", {}, "Créer ma famille"),
+    h("p", {}, "Vous serez le chef de famille. Juste vous pour commencer : vous ajouterez vos proches juste après, ou plus tard."),
     h("label", { class: "lbl", for: "first" }, "Prénom"), inp("first", { required: true }),
     h("label", { class: "lbl", for: "last" }, "Nom de famille"), inp("last"),
     h("label", { class: "lbl", for: "sex" }, "Vous êtes"), (f.sex = h("select", { class: "field", id: "sex" }, h("option", { value: "M" }, "Un homme"), h("option", { value: "F" }, "Une femme"))),
     h("label", { class: "lbl", for: "user" }, "Identifiant de connexion"), inp("user", { required: true, autocapitalize: "none", placeholder: "ex. ibra" }),
     h("label", { class: "lbl", for: "pass" }, "Mot de passe (8 caractères minimum)"), inp("pass", { type: "password", required: true, minlength: 8, autocomplete: "new-password" }),
-    h("h2", {}, "Vos parents"),
-    h("label", { class: "lbl", for: "father" }, "Prénom du père"), inp("father"),
-    h("label", { class: "lbl", for: "mother" }, "Prénom de la mère"), inp("mother"),
-    h("h2", {}, "Vos frères et sœurs"),
-    h("p", { class: "small" }, "Les prénoms déjà connus sont remplis. Votre propre prénom sera ignoré dans cette liste. Complétez la case vide."),
-    sibBox, h("button", { type: "button", class: "btn ghost", onclick: () => addSib() }, "+ Ajouter un frère ou une sœur"),
-    err, h("button", { class: "btn", type: "submit" }, "Créer la famille"),
+    err, h("button", { class: "btn", type: "submit" }, "Créer ma famille"),
+    h("div", { class: "card", style: "margin-top:18px" }, h("h3", {}, "Rejoindre une famille"),
+      h("p", { class: "small muted", style: "margin:0" }, "Un proche vous a invité ? Ouvrez le lien d'invitation ou le lien « code famille » qu'il vous a envoyé : il vous mène directement à sa famille.")),
     importBox());
 }
 
@@ -845,6 +833,8 @@ export async function viewSettings() {
     h("a", { class: "btn sec", href: `#/personne/${me.member.id}` }, "Voir ma fiche"),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
+    me.is_admin ? h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "👪 Ajouter ma famille"),
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Ajout rapide (avec comptes provisoires), fiche complète, ou lien à envoyer.")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/comptes" }, h("h3", { style: "margin:0" }, "🔑 Comptes et mots de passe"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Sur MemoDoc ou chez Supabase (avec « mot de passe oublié » par mail).")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/demenager" }, h("h3", { style: "margin:0" }, "📦 Déménager MemoDoc"),
@@ -1812,4 +1802,57 @@ function importBox() {
       try { const fd = new FormData(); fd.append("file", file.files[0]); const r = await api.form("/api/import", fd); toast(`Famille importée${r.files ? ` (${r.files} fichiers)` : ""}`); location.hash = "#/connexion"; location.reload(); }
       catch (x) { err.replaceChildren(errBox(x)); e.target.disabled = false; }
     } }, "Importer la famille"));
+}
+
+// ================================================================ Après la création : ajouter sa famille (rapide, complet, ou par lien)
+
+const QUICK_REL = [["father", "Père"], ["mother", "Mère"], ["brother", "Frère"], ["sister", "Sœur"], ["son", "Fils"], ["daughter", "Fille"], ["husband", "Époux"], ["wife", "Épouse"]];
+
+export async function viewAddFamily() {
+  if (!state.me.is_admin) return h("p", {}, "Réservé au chef de famille.");
+  await loadMembers();
+  const me = state.me.member;
+  const done = h("div", { class: "card", hidden: true }, h("h3", {}, "Ajoutés"));
+  const rel = h("select", { class: "field", "aria-label": "Lien de parenté" }, QUICK_REL.map(([v, l]) => h("option", { value: v }, l)));
+  const first = h("input", { class: "field", placeholder: "Prénom", "aria-label": "Prénom", required: true });
+  const last = h("input", { class: "field", placeholder: "Nom", "aria-label": "Nom", value: me.last_name || "" });
+  const dead = h("input", { type: "checkbox" });
+  const acc = h("input", { type: "checkbox", checked: true });
+  const accRow = h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Lui créer un compte"), h("small", { class: "muted" }, "Un identifiant et un mot de passe provisoire, à lui donner. Il pourra tout modifier ensuite.")), acc);
+  dead.onchange = () => { accRow.hidden = dead.checked; };
+  const err = h("div");
+  const share = (r) => {
+    const text = `Bienvenue sur MemoDoc, l'appli de la famille ! Adresse : ${location.origin}/ · Identifiant : ${r.username} · Mot de passe provisoire : ${r.password} (à changer dans Réglages).`;
+    return navigator.share ? h("button", { class: "chip", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer")
+      : h("button", { class: "chip", onclick: async () => { await navigator.clipboard?.writeText(text); toast("Copié"); } }, "Copier");
+  };
+  const form = h("form", { class: "card", onsubmit: async (e) => {
+    e.preventDefault(); err.replaceChildren();
+    try {
+      const r = await api.post("/api/family/quick", { relation: rel.value, first_name: first.value, last_name: last.value, deceased: dead.checked, account: acc.checked && !dead.checked });
+      done.hidden = false;
+      done.append(h("div", { class: "set acct" }, h("span", {}, h("b", {}, `${r.first_name} ${r.last_name}`.trim()), " ", h("small", { class: "muted" }, `· ${r.label}${r.deceased ? " · décédé(e)" : ""}`)),
+        r.username ? h("span", { class: "row acctctl" }, h("small", {}, "Identifiant ", h("b", {}, r.username), " · Mot de passe ", h("b", { style: "user-select:all" }, r.password)), share(r)) : h("small", { class: "muted" }, "sans compte")));
+      first.value = ""; dead.checked = false; accRow.hidden = false; first.focus(); toast("Ajouté");
+    } catch (x) { err.replaceChildren(errBox(x)); }
+  } },
+    h("h3", {}, "⚡ Ajout rapide"),
+    h("p", { class: "small muted", style: "margin:0 0 8px" }, "Juste le lien, le prénom et le nom. Chacun complétera ensuite sa fiche (date de naissance, photo…) en se connectant."),
+    h("label", { class: "lbl" }, "C'est mon / ma"), rel, h("label", { class: "lbl" }, "Prénom"), first, h("label", { class: "lbl" }, "Nom"), last,
+    h("label", { class: "privrow" }, h("span", {}, h("b", {}, "Personne décédée"), h("small", { class: "muted" }, "Sa fiche est dans l'arbre, sans compte.")), dead),
+    accRow, err, h("button", { class: "btn", type: "submit" }, "Ajouter"));
+  return [
+    h("p", { class: "muted", style: "margin-top:0" }, "Votre famille est créée ! Ajoutez vos proches maintenant, ou plus tard depuis les Réglages. Trois façons, au choix :"),
+    form, done,
+    h("div", { class: "card" }, h("h3", {}, "📝 Fiche complète"),
+      h("p", { class: "small muted", style: "margin:0 0 8px" }, "Pour remplir vous-même tous les détails : date et lieu de naissance, décès, métier, ville…"),
+      h("div", { class: "wrapchips" },
+        h("button", { class: "chip", onclick: () => editPerson(null, { parent_of: me.id }) }, "+ Un parent"),
+        h("button", { class: "chip", onclick: () => editPerson(null, { sibling_of: me.id }) }, "+ Un frère ou une sœur"),
+        h("button", { class: "chip", onclick: () => editPerson(null, { spouse_of: me.id }) }, "+ Époux / épouse"))),
+    h("div", { class: "card" }, h("h3", {}, "🔗 Envoyer un lien"),
+      h("p", { class: "small muted", style: "margin:0" }, "La personne remplit elle-même sa fiche, avec une photo de sa pièce d'identité et une photo de son visage. Vous acceptez, refusez ou demandez plus d'infos.")),
+    await joinCodeCard(),
+    h("a", { class: "btn sec", href: "#/arbre", style: "margin-top:8px" }, "Terminé, voir l'arbre"),
+  ];
 }
