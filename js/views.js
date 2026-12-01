@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796159330";
-import { openScanner } from "./scanner.js?v=1796159330";
-import { drawTree, familyView } from "./tree.js?v=1796159330";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796159330";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796159330";
+import { api } from "./api.js?v=1796165139";
+import { openScanner } from "./scanner.js?v=1796165139";
+import { drawTree, familyView } from "./tree.js?v=1796165139";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796165139";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796165139";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -985,6 +985,10 @@ export async function viewSettings() {
           if (!await ask(`${a.first_name} a perdu son téléphone ? Retirer sa double sécurité ? Il pourra la réactiver ensuite.`)) return;
           try { await api.post(`/api/accounts/${a.id}/2fa-reset`); toast("Double sécurité retirée"); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (x) { toast(x.message); }
         } }, "🔐 Débloquer") : null,
+        a.member_id === me.member.id ? null : h("button", { class: "chip", title: "Supprimer ce compte", onclick: async () => {
+          if (!await ask(`Supprimer le compte de ${a.first_name} ? Ses documents et ses messages seront effacés. Sa fiche reste dans l'arbre. On ne peut pas revenir en arrière.`)) return;
+          try { await api.del(`/api/accounts/${a.id}`); toast("Compte supprimé"); rerender(); } catch (x) { toast(x.message); }
+        } }, "🗑"),
         a.member_id === me.member.id ? h("span", { class: "small muted" }, "vous") : h("button", { class: "chip", onclick: async () => {
           if (!await ask(`Donner un mot de passe provisoire à ${a.first_name} ?`)) return;
           const r = await api.post(`/api/accounts/${a.id}/reset`);
@@ -994,6 +998,7 @@ export async function viewSettings() {
   }
   out.push(h("h2", {}, "Sécurité"), await emailCard(), await twofaCard(), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
     h("button", { class: "btn danger", onclick: async () => { await api.post("/api/logout"); location.hash = "#/connexion"; location.reload(); } }, "Se déconnecter"),
+    h("button", { class: "btn ghost", style: "color:#b3261e", onclick: deleteMeSheet }, "Supprimer mon compte"),
     h("p", { class: "small muted", style: "text-align:center;margin-top:20px" }, `MemoDoc ${me.ocr ? "· lecture automatique active" : "· lecture automatique indisponible (Tesseract manquant)"}`));
   return out;
 }
@@ -1013,6 +1018,23 @@ function newGroup() {
     await api.post("/api/groups", { name: name.value, member_ids: [...chosen] }); close(); toast("Groupe créé"); rerender();
   } }, h("h2", {}, "Nouveau groupe"), h("label", { class: "lbl" }, "Nom du groupe"), name, h("div", { class: "lbl" }, "Personnes"), box,
     h("button", { class: "btn", type: "submit" }, "Créer le groupe")));
+}
+
+function deleteMeSheet() {
+  const pw = h("input", { class: "field", id: "del-pw", type: "password", autocomplete: "current-password", required: true });
+  const err = h("div");
+  const close = sheet(h("form", { onsubmit: async (e) => {
+    e.preventDefault(); err.replaceChildren();
+    if (!await ask("Dernière vérification : supprimer votre compte pour de bon ?")) return;
+    try { await api.post("/api/me/delete", { password: pw.value }); close(); location.hash = "#/connexion"; location.reload(); }
+    catch (x) { err.replaceChildren(errBox(x)); }
+  } },
+    h("h2", {}, "Supprimer mon compte"),
+    h("p", {}, "Votre compte, vos documents, vos messages et votre boîte mail reliée seront effacés. Votre fiche reste dans l'arbre de la famille (prénom et liens), sans compte."),
+    h("p", { class: "small muted" }, "On ne peut pas revenir en arrière."),
+    h("label", { class: "lbl", for: "del-pw" }, "Mon mot de passe"), pw, err,
+    h("button", { class: "btn danger", type: "submit" }, "Supprimer mon compte"),
+    h("button", { class: "btn ghost", type: "button", onclick: () => close() }, "Annuler")));
 }
 
 function changePassword() {
@@ -1560,7 +1582,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796159330")).default;
+  const qrcode = (await import("./qrcode.js?v=1796165139")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
