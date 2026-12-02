@@ -1,9 +1,9 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796172485";
-import { openScanner } from "./scanner.js?v=1796172485";
-import { drawTree, familyView } from "./tree.js?v=1796172485";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796172485";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796172485";
+import { api } from "./api.js?v=1796172714";
+import { openScanner } from "./scanner.js?v=1796172714";
+import { drawTree, familyView } from "./tree.js?v=1796172714";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796172714";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796172714";
 
 export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1626,7 +1626,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796172485")).default;
+  const qrcode = (await import("./qrcode.js?v=1796172714")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1637,10 +1637,11 @@ const REL_LABELS = [["child", "Je suis l'enfant de"], ["spouse", "Je suis l'épo
 
 export async function viewJoin(code0 = "") {
   const err = h("div");
-  const codeIn = h("input", { class: "field", id: "code", value: code0, placeholder: "ex. SAID-K7P2QX", autocapitalize: "characters", autocomplete: "off" });
+  const codeIn = h("input", { class: "field", id: "code", value: code0, required: true, placeholder: "ex. SAID-K7P2QX", autocapitalize: "characters", autocomplete: "off" });
   const wrap = h("div", { class: "login" });
   const step1 = async (e) => {
     e?.preventDefault(); err.replaceChildren();
+    if (!codeIn.value.trim()) { err.replaceChildren(errBox("Tapez d'abord le code famille. Un chef de famille le trouve dans MemoDoc › Réglages › « Lien pour rejoindre la famille ».")); codeIn.focus(); return; }
     let info;
     try { info = await api.get(`/api/join/${encodeURIComponent(codeIn.value.trim().toUpperCase())}`); }
     catch (x) { err.replaceChildren(errBox(x)); return; }

@@ -20,7 +20,7 @@ export function media(url) {
 let demoBackend = null;
 
 async function callDemo(method, url, body) {
-  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796172485");
+  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796172714");
   try { return await demoBackend.handle(method, url, body); }
   catch (e) {
     if (e.status === 401 && !url.startsWith("/api/login") && !url.startsWith("/api/me")) location.hash = "#/connexion";
@@ -55,6 +55,9 @@ async function call0(method, url, body, isForm = false) {
       if (typeof j.detail === "string") msg = j.detail;
       else if (Array.isArray(j.detail)) msg = j.detail.map((d) => d.msg).join(" ");
     }
+    // Messages techniques du serveur (en anglais) : on les dit en français.
+    const FR = { "Not Found": "Cette page ou ce code n'existe pas.", "Method Not Allowed": "Action impossible ici.", "Internal Server Error": "Le serveur MemoDoc a eu un souci. Réessayez dans un instant.", "Too Many Requests": "Trop d'essais. Attendez quelques minutes." };
+    if (FR[msg]) msg = FR[msg];
     throw new ApiError(r.status, msg);
   }
   if (ct.includes("json")) {
