@@ -1637,10 +1637,11 @@ const REL_LABELS = [["child", "Je suis l'enfant de"], ["spouse", "Je suis l'épo
 
 export async function viewJoin(code0 = "") {
   const err = h("div");
-  const codeIn = h("input", { class: "field", id: "code", value: code0, placeholder: "ex. SAID-K7P2QX", autocapitalize: "characters", autocomplete: "off" });
+  const codeIn = h("input", { class: "field", id: "code", value: code0, required: true, placeholder: "ex. SAID-K7P2QX", autocapitalize: "characters", autocomplete: "off" });
   const wrap = h("div", { class: "login" });
   const step1 = async (e) => {
     e?.preventDefault(); err.replaceChildren();
+    if (!codeIn.value.trim()) { err.replaceChildren(errBox("Tapez d'abord le code famille. Un chef de famille le trouve dans MemoDoc › Réglages › « Lien pour rejoindre la famille ».")); codeIn.focus(); return; }
     let info;
     try { info = await api.get(`/api/join/${encodeURIComponent(codeIn.value.trim().toUpperCase())}`); }
     catch (x) { err.replaceChildren(errBox(x)); return; }
