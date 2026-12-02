@@ -1,7 +1,8 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796173136";
-import { errBox, h, icon, initials } from "./ui.js?v=1796173136";
-import * as V from "./views.js?v=1796173136";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796173359";
+import { errBox, h, icon, initials } from "./ui.js?v=1796173359";
+import * as V from "./views.js?v=1796173359";
+import { lockAtStart } from "./lock.js?v=1796173359";
 
 const app = document.getElementById("app");
 
@@ -109,4 +110,5 @@ async function route() {
 setInterval(() => { if (V.state.me && document.visibilityState === "visible") V.refreshBadges(); }, 15000);
 
 window.addEventListener("hashchange", route);
-route();
+// Verrou (Face ID, empreinte ou code) avant de montrer quoi que ce soit, puis l'appli.
+lockAtStart().finally(route);
