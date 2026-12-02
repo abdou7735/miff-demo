@@ -1,8 +1,8 @@
 // Dessin de l'arbre familial en SVG.
 // Deux vues : « toute la famille » (centrée sur moi, les foyers de ma génération repliés)
 // et « le foyer d'une personne » (elle, son conjoint et leurs descendants).
-import { s, initials, years } from "./ui.js?v=1796172714";
-import { media } from "./api.js?v=1796172714";
+import { s, initials, years } from "./ui.js?v=1796173136";
+import { media } from "./api.js?v=1796173136";
 
 const NODE_W = 104, ROW_H = 140, R = 30, TOP = 64, GAP = 24, GRID_ROW = 132, PAD = 10;
 

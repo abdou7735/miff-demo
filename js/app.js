@@ -1,7 +1,7 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796172714";
-import { errBox, h, icon, initials } from "./ui.js?v=1796172714";
-import * as V from "./views.js?v=1796172714";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796173136";
+import { errBox, h, icon, initials } from "./ui.js?v=1796173136";
+import * as V from "./views.js?v=1796173136";
 
 const app = document.getElementById("app");
 
@@ -42,6 +42,12 @@ function tabs(active) {
 }
 
 let renderId = 0;
+const viewCache = new Map(); // dernier affichage de chaque écran, pour ne pas faire attendre
+window.addEventListener("miff-logout", () => {
+  if (!V.state.me) return;
+  V.state.me = null; viewCache.clear();
+  if (location.hash === "#/connexion") route(); else location.hash = "#/connexion";
+});
 async function route() {
   const id = ++renderId;
   document.querySelectorAll(".sheet").forEach((x) => x.remove()); // une feuille ouverte se ferme quand on change d'écran
@@ -69,7 +75,12 @@ async function route() {
   const [re, title, tab, fn, back] = r;
   const m = hash.match(re);
   const me = V.state.me;
-  const main = h("main", {}, h("div", { class: "spinner" }));
+  // Écran déjà vu : on le remontre tout de suite, puis on le remplace par la version à jour.
+  // Sinon, la roue n'apparaît que si le chargement dure.
+  const cached = viewCache.get(hash);
+  const main = h("main", {}, ...(cached || []));
+  let spin = null;
+  if (!cached) spin = setTimeout(() => { if (id === renderId && !main.childNodes.length) main.append(h("div", { class: "spinner" })); }, 350);
   const backBtn = back ? h("button", { class: "back", onclick: () => (back === "back" ? history.back() : (location.hash = back)) }, icon("back"), "Retour") : null;
   const header = h("header", { class: "top" }, backBtn || h("h1", {}, title),
     h("div", { class: "topr" },
@@ -79,11 +90,17 @@ async function route() {
   app.replaceChildren(header, ...(window.MIFF_DEMO ? [h("div", { class: "demobar" }, "Démo : oncles, cousins et documents inventés. Données gardées sur cet appareil.")] : []), ...temp, main, tabs(tab));
   try {
     const content = await fn(m);
+    clearTimeout(spin);
     if (id !== renderId) return;
-    main.replaceChildren(...[content].flat(Infinity).filter(Boolean));
+    const nodes = [content].flat(Infinity).filter(Boolean);
+    const y = window.scrollY;
+    main.replaceChildren(...nodes);
+    viewCache.set(hash, nodes);
+    if (cached) { window.scrollTo(0, y); document.body.classList.toggle("inchat", hash.startsWith("#/chat/")); V.refreshBadges(); return; }
   } catch (e) {
+    clearTimeout(spin);
     if (id !== renderId) return;
-    main.replaceChildren(errBox(e));
+    if (!cached) main.replaceChildren(errBox(e));
   }
   if (!hash.startsWith("#/chat/")) window.scrollTo(0, 0);
   document.body.classList.toggle("inchat", hash.startsWith("#/chat/"));
