@@ -4,6 +4,7 @@
 # Secrets GitHub nécessaires :
 #   Android : MEMODOC_KEYSTORE_PASSWORD (un long mot de passe inventé). La clé est créée au premier passage,
 #             puis gardée chiffrée avec ce mot de passe dans mobile/store/upload.jks.enc.
+#   Google Play (envoi automatique, facultatif) : PLAY_SERVICE_ACCOUNT_JSON (clé JSON du compte de service)
 #   iPhone  : APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (contenu du fichier .p8)
 name: Applis pour les stores
 on:
@@ -20,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_KEY: ${{ secrets.MEMODOC_KEYSTORE_PASSWORD != '' }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     defaults:
       run:
         working-directory: mobile
@@ -62,6 +64,16 @@ jobs:
           gh release create google-play memodoc-google-play.aab --prerelease --target app-mobile -R ${{ github.repository }} \
             --title "MemoDoc pour Google Play (version ${{ github.run_number }})" \
             --notes "Fichier à envoyer dans la Play Console : Tester et publier › Créer une version › Importer ce .aab."
+      - name: Envoyer aux testeurs Google Play (test fermé)
+        if: env.HAS_KEY == 'true' && env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: fr.memodoc.famille
+          releaseFiles: mobile/memodoc-google-play.aab
+          releaseName: "${{ github.run_number }} (${{ env.MEMODOC_VERSION_NAME }})"
+          track: alpha
+          status: completed
 
   ios:
     runs-on: macos-15
