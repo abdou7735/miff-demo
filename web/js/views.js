@@ -231,24 +231,26 @@ export async function viewTree() {
   let svg = null, W = 0, H = 0, anim = null;
   const MAX = 2.5, M_ = 8;
   const dims = () => [box.clientWidth || Math.min(window.innerWidth, 560), box.clientHeight || 480];
-  // Zoom minimal : tout l'arbre tient dans le cadre.
+  // Zoom « tout voir » : tout l'arbre tient dans le cadre.
   const fitK = () => { const [bw, bh] = dims(); return Math.min(1, (bw - 2 * M_) / W, (bh - 2 * M_) / H); };
+  // On peut dézoomer encore un peu plus que « tout voir ».
+  const minK = () => Math.max(0.15, fitK() * 0.5);
+  const KEEP = 80; // on se déplace librement, mais un bout de l'arbre reste toujours visible
   const apply = () => {
     const [bw, bh] = dims();
-    v.k = Math.min(MAX, Math.max(fitK(), v.k));
-    // L'arbre ne sort jamais du cadre : centré s'il est plus petit, bords collés sinon.
-    const w = W * v.k, hh = H * v.k;
-    v.x = w + 2 * M_ <= bw ? (bw - w) / 2 : Math.min(M_, Math.max(bw - w - M_, v.x));
-    v.y = hh + 2 * M_ <= bh ? (bh - hh) / 2 : Math.min(M_, Math.max(bh - hh - M_, v.y));
+    v.k = Math.min(MAX, Math.max(minK(), v.k));
+    const w = W * v.k, hh = H * v.k, kx = Math.min(KEEP, w), ky = Math.min(KEEP, hh);
+    v.x = Math.min(bw - kx, Math.max(kx - w, v.x));
+    v.y = Math.min(bh - ky, Math.max(ky - hh, v.y));
     world.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`;
   };
   const zoomAt = (k, cx, cy) => {
-    k = Math.min(MAX, Math.max(fitK(), k));
+    k = Math.min(MAX, Math.max(minK(), k));
     v.x = cx - (cx - v.x) * (k / v.k); v.y = cy - (cy - v.y) * (k / v.k); v.k = k; apply();
   };
   const centerOn = (id, fit) => {
     const [bw, bh] = dims();
-    if (fit) { v.k = fitK(); apply(); return; }
+    if (fit) { v.k = fitK(); v.x = (bw - W * v.k) / 2; v.y = (bh - H * v.k) / 2; apply(); return; }
     const p = svg._pos(id);
     v.x = p ? bw / 2 - p.x * v.k : (bw - W * v.k) / 2;
     v.y = p ? bh / 2 - p.y * v.k : M_;
@@ -305,7 +307,7 @@ export async function viewTree() {
       moved = true;
       const d = Math.hypot(ps[0][0] - ps[1][0], ps[0][1] - ps[1][1]);
       const cx = (ps[0][0] + ps[1][0]) / 2, cy = (ps[0][1] + ps[1][1]) / 2;
-      const k = Math.min(MAX, Math.max(fitK(), drag.k * d / drag.d));
+      const k = Math.min(MAX, Math.max(minK(), drag.k * d / drag.d));
       // Le point entre les deux doigts reste sous les doigts.
       v.x = cx - (drag.cx - drag.vx) * (k / drag.k); v.y = cy - (drag.cy - drag.vy) * (k / drag.k); v.k = k; apply();
     }

@@ -357,12 +357,10 @@ export function drawTree(allMembers, meId, onPick, opts = {}) {
           s("text", { x: bx + 13, y: by2 + 15.5, "text-anchor": "middle", "font-size": "10", "font-weight": "700", fill: "#fff" }, String(f.kids))) : null));
     }
   }
-  // Bandes des générations, nommées par rapport à moi.
+  // Nom de chaque génération (par rapport à moi), à gauche de sa rangée.
   const myG = allBy.get(meId)?.generation ?? 0;
   const bands = s("g", {});
   for (let g = minG; g <= maxG; g++) {
-    const top = rowY.get(g) - R - 30, hgt = ROW_H + (gridExtra.get(g) || 0) * GRID_ROW;
-    if ((g - minG) % 2 === 0) bands.append(s("rect", { x: 0, y: top, width: W, height: hgt, fill: "#f6f9f7" }));
     const name = genName(g - myG);
     const two = name.startsWith("Arrière-") ? ["Arrière-", name.slice(8)] : [name];
     bands.append(s("text", { x: 14, y: rowY.get(g) + 5 - (two.length - 1) * 8, "font-size": "12.5", "font-weight": "700", fill: "#7b8a83" },
