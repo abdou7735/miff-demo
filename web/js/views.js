@@ -1,6 +1,7 @@
 // Les écrans de l'appli.
 import { api } from "./api.js";
 import { openScanner } from "./scanner.js";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js";
 import { drawTree, familyView } from "./tree.js";
 import { api as _a, DEMO, NATIVE, media, server } from "./api.js";
 import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js";
@@ -978,6 +979,20 @@ function keySheet(k) {
     h("button", { class: "btn", type: "submit" }, "Enregistrer")));
 }
 
+// Verrou de l'appli (seulement dans les applis iPhone et Android).
+async function lockCard() {
+  if (!lockSupported()) return null;
+  const info = await lockInfo();
+  const box = h("input", { type: "checkbox", checked: lockEnabled(), "aria-label": "Verrouiller MemoDoc", onchange: (e) => {
+    setLockEnabled(e.target.checked); toast(e.target.checked ? "Verrou activé" : "Verrou désactivé");
+  } });
+  return h("div", { class: "card" },
+    h("div", { class: "set" }, h("b", {}, "🔒 Verrouiller MemoDoc"), h("label", { class: "switch" }, box, h("span", {}))),
+    h("p", { class: "small muted", style: "margin:4px 0 0" }, info.ok
+      ? `À l'ouverture de l'appli, et quand vous revenez après plus d'une minute, MemoDoc demande ${info.label} (ou le code du téléphone).`
+      : "Votre téléphone n'a pas de code, d'empreinte ni de Face ID : activez-en un dans les réglages du téléphone pour pouvoir verrouiller MemoDoc."));
+}
+
 export async function viewSettings() {
   const me = state.me;
   await loadMembers();
@@ -994,6 +1009,7 @@ export async function viewSettings() {
     ...demoBlock,
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
     h("a", { class: "btn sec", href: `#/personne/${me.member.id}` }, "Voir ma fiche"),
+    await lockCard(),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "👪 Ajouter ma famille"),

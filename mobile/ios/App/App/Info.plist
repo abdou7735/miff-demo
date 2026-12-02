@@ -11,6 +11,8 @@
 	<string>MemoDoc se connecte au serveur de la famille sur le réseau de la maison (NAS ou PC).</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>MemoDoc utilise Face ID pour protéger les documents de votre famille.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>MemoDoc utilise l'appareil photo pour scanner les documents de la famille.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

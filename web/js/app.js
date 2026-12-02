@@ -2,6 +2,7 @@
 import { api, ApiError, NATIVE, media, server } from "./api.js";
 import { errBox, h, icon, initials } from "./ui.js";
 import * as V from "./views.js";
+import { lockAtStart } from "./lock.js";
 
 const app = document.getElementById("app");
 
@@ -109,4 +110,5 @@ async function route() {
 setInterval(() => { if (V.state.me && document.visibilityState === "visible") V.refreshBadges(); }, 15000);
 
 window.addEventListener("hashchange", route);
-route();
+// Verrou (Face ID, empreinte ou code) avant de montrer quoi que ce soit, puis l'appli.
+lockAtStart().finally(route);
