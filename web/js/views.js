@@ -412,7 +412,8 @@ export async function viewPerson(id) {
       h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
   };
   const growUp = async () => {
-    if (!await ask(`${p.first_name} est assez grand pour avoir son compte ? Sa fiche deviendra la sienne.`)) return;
+    if (!await ask(p.child ? `${p.first_name} est assez grand pour avoir son compte ? Sa fiche deviendra la sienne.`
+      : `Créer le compte de ${p.first_name} ? Vous aurez son identifiant et un mot de passe provisoire à lui envoyer. Il complétera sa fiche lui-même.`)) return;
     try {
       const r = await api.post(`/api/family/${p.id}/account`, {});
       const text = `Bienvenue sur MemoDoc ! Adresse : ${location.origin}/ · Identifiant : ${r.username} · Mot de passe provisoire : ${r.password}. Je te donne le code de sécurité à part.`;
@@ -428,7 +429,8 @@ export async function viewPerson(id) {
   const admin = state.me.is_admin;
   const accountItems = [
     admin && !p.has_account && p.child ? ["🎓", `Créer le compte de ${p.first_name} (il a grandi)`, growUp] : null,
-    admin && !p.has_account && !p.child && !p.deceased ? ["✉️", `Inviter ${p.first_name} sur MemoDoc`, () => inviteSheet(p)] : null,
+    admin && !p.has_account && !p.child && !p.deceased ? ["🔑", `Créer le compte de ${p.first_name} (identifiant et mot de passe)`, growUp] : null,
+    admin && !p.has_account && !p.child && !p.deceased ? ["✉️", `Envoyer une invitation à ${p.first_name} (il crée lui-même son compte)`, () => inviteSheet(p)] : null,
     admin && !p.has_account ? ["🗑", "Retirer de l'arbre", remove, true] : null,
   ].filter(Boolean);
   const tile = (ic, label, fn) => h("button", { class: "acttile", onclick: fn }, h("span", { class: "ai" }, ic), h("span", {}, label));

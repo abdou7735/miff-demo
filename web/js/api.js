@@ -42,10 +42,16 @@ async function call0(method, url, body, isForm = false) {
     else { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
   }
   let r;
+  // Jamais d'attente sans fin : au bout de 25 s, on abandonne et on le dit.
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
+  opt.signal = ctl.signal;
   try { r = await fetch(url, opt); }
   catch { throw new ApiError(0, "Impossible de joindre le serveur MemoDoc. Êtes-vous connecté au réseau ?"); }
+  finally { clearTimeout(timer); }
   if (r.status === 401 && !url.includes("/api/login") && !url.includes("/api/me")) {
-    location.hash = "#/connexion";
+    // Session finie : on revient proprement à l'écran de connexion.
+    if (NATIVE) server.token = "";
+    window.dispatchEvent(new Event("miff-logout"));
   }
   const ct = r.headers.get("content-type") || "";
   if (!r.ok) {
