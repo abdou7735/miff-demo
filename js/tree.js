@@ -1,10 +1,11 @@
 // Dessin de l'arbre familial en SVG.
 // Deux vues : « toute la famille » (centrée sur moi, les foyers de ma génération repliés)
 // et « le foyer d'une personne » (elle, son conjoint et leurs descendants).
-import { s, initials, years } from "./ui.js?v=1796173359";
-import { media } from "./api.js?v=1796173359";
+import { s, initials, years } from "./ui.js?v=1796210768";
+import { media } from "./api.js?v=1796210768";
 
 const NODE_W = 104, ROW_H = 140, R = 30, TOP = 64, GAP = 24, GRID_ROW = 132, PAD = 10;
+const GRID_AFTER = Infinity; // fratrie toujours sur une ligne, même nombreuse
 
 // Qui montrer selon le niveau : 1 = proche, 2 = famille, 3 = tout.
 export function circle(members, centerId, level) {
@@ -135,10 +136,14 @@ export function drawTree(allMembers, meId, onPick, opts = {}) {
   const members = allMembers.filter((m) => shown.has(m.id));
   const T = relations(members);
   const by = T.by;
-  // Frères et sœurs : par date de naissance si on les connaît toutes, sinon dans l'ordre où ils ont été ajoutés.
-  const sortKids = (ids) => ids.every((i) => by.get(i).birth_date)
-    ? ids.slice().sort((a, b) => by.get(a).birth_date.localeCompare(by.get(b).birth_date) || a - b)
-    : ids.slice().sort((a, b) => a - b);
+  // Frères et sœurs : du plus jeune (à gauche) au plus âgé (à droite).
+  // Ceux dont on ne connaît pas la date de naissance vont à droite, dans l'ordre où ils ont été ajoutés.
+  const sortKids = (ids) => ids.slice().sort((a, b) => {
+    const da = by.get(a).birth_date || "", db = by.get(b).birth_date || "";
+    if (da && db) return db.localeCompare(da) || a - b;
+    if (da || db) return da ? -1 : 1;
+    return a - b;
+  });
   const placed = new Set();
 
   // Un bloc = un couple et, en dessous, les blocs de leurs enfants.
@@ -149,11 +154,11 @@ export function drawTree(allMembers, meId, onPick, opts = {}) {
     const kidSet = new Set();
     for (const u of unit) for (const k of T.children(u)) if (!placed.has(k)) kidSet.add(k);
     const order = sortKids([...kidSet]);
-    // Une grande fratrie sans enfants ni conjoints affichés : rangée en grille, dans un cadre.
+    // Fratrie : toujours sur une seule ligne (la grille n'est utilisée qu'au-delà de GRID_AFTER).
     const isLeaf = (k) => !T.children(k).length && !T.spouses(k).some((s) => !placed.has(s));
     const leaves = order.filter(isLeaf);
     const kids = [];
-    if (leaves.length > 4) {
+    if (leaves.length > GRID_AFTER) {
       leaves.forEach((k) => placed.add(k));
       const cols = 4; // nombre pair : le trait central passe entre deux personnes
       const grid = { grid: leaves, cols, rows: Math.ceil(leaves.length / cols), w: cols * NODE_W + 2 * PAD + GAP };

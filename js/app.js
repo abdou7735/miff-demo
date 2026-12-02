@@ -1,8 +1,8 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796173359";
-import { errBox, h, icon, initials } from "./ui.js?v=1796173359";
-import * as V from "./views.js?v=1796173359";
-import { lockAtStart } from "./lock.js?v=1796173359";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796210768";
+import { errBox, h, icon, initials } from "./ui.js?v=1796210768";
+import * as V from "./views.js?v=1796210768";
+import { lockAtStart } from "./lock.js?v=1796210768";
 
 const app = document.getElementById("app");
 
