@@ -85,13 +85,18 @@ class ShareViewController: UIViewController {
         }
     }
 
-    // Ouvre l'appli MemoDoc (memodoc://partage).
+    // Ouvre l'appli MemoDoc (memodoc://partage). Une extension ne peut pas appeler UIApplication.open
+    // directement : on passe par la même méthode, retrouvée sur l'objet application.
     private func openApp() -> Bool {
         guard let url = URL(string: "memodoc://partage") else { return false }
+        let sel = NSSelectorFromString("openURL:options:completionHandler:")
         var r: UIResponder? = self
         while let cur = r {
-            if let app = cur as? UIApplication {
-                app.open(url, options: [:], completionHandler: nil)
+            if cur.isKind(of: NSClassFromString("UIApplication") ?? UIResponder.self) && cur.responds(to: sel),
+               let imp = cur.method(for: sel) {
+                typealias OpenFn = @convention(c) (AnyObject, Selector, URL, NSDictionary, AnyObject?) -> Void
+                let fn = unsafeBitCast(imp, to: OpenFn.self)
+                fn(cur, sel, url, NSDictionary(), nil)
                 return true
             }
             r = cur.next
