@@ -1,0 +1,37 @@
+// « Partager » depuis une autre appli du téléphone (PDF, photos) : les fichiers arrivent dans « Ajouter ».
+import { state } from "./views.js";
+
+const cap = window.Capacitor;
+const IN_APP = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+let inbox = null;
+
+function plugin() {
+  if (!inbox && IN_APP && cap.registerPlugin) inbox = cap.registerPlugin("ShareInbox");
+  return inbox;
+}
+
+function toFile(f) {
+  const bin = atob(f.data), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], f.name || "document", { type: f.type || "application/octet-stream" });
+}
+
+let busy = false;
+export async function checkShared() {
+  const p = plugin();
+  if (!p || busy) return;
+  busy = true;
+  try {
+    const r = await p.take();
+    const files = (r && r.files || []).map(toFile);
+    if (!files.length) return;
+    state.shared = [...(state.shared || []), ...files];
+    if (location.hash === "#/ajouter") window.dispatchEvent(new HashChangeEvent("hashchange"));
+    else location.hash = "#/ajouter";
+  } catch { /* pas de plugin (ancienne version de l'appli) */ } finally { busy = false; }
+}
+
+if (IN_APP) {
+  window.addEventListener("memodocShare", checkShared);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(checkShared, 300); });
+}

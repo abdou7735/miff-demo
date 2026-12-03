@@ -19,6 +19,17 @@
 	<string>MemoDoc a besoin de vos photos pour ajouter un document ou une photo de profil.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>MemoDoc peut enregistrer un document dans vos photos.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>fr.memodoc.famille</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>memodoc</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>

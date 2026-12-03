@@ -1,0 +1,31 @@
+import Foundation
+import Capacitor
+
+// Fichiers reçus par « Partager » (déposés par l'extension MemoDoc dans le dossier partagé).
+@objc(ShareInboxPlugin)
+public class ShareInboxPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ShareInboxPlugin"
+    public let jsName = "ShareInbox"
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise)]
+    static let group = "group.fr.memodoc.famille"
+
+    @objc func take(_ call: CAPPluginCall) {
+        let fm = FileManager.default
+        guard let dir = fm.containerURL(forSecurityApplicationGroupIdentifier: ShareInboxPlugin.group)?
+            .appendingPathComponent("Partages", isDirectory: true) else { call.resolve(["files": []]); return }
+        let items = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        var files: [[String: Any]] = []
+        for u in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let raw = u.lastPathComponent
+            let name = raw.components(separatedBy: "__").dropFirst().joined(separator: "__")
+            if let d = try? Data(contentsOf: u) {
+                let lower = name.lowercased()
+                let type = lower.hasSuffix(".pdf") ? "application/pdf" : lower.hasSuffix(".png") ? "image/png"
+                    : (lower.hasSuffix(".heic") || lower.hasSuffix(".heif")) ? "image/heic" : "image/jpeg"
+                files.append(["name": name.isEmpty ? raw : name, "type": type, "data": d.base64EncodedString()])
+            }
+            try? fm.removeItem(at: u)
+        }
+        call.resolve(["files": files])
+    }
+}
