@@ -1293,7 +1293,7 @@ export async function viewNotifications() {
         inDays === 0 ? wishButton(m, "Souhaiter") : null)))] : null,
     h("h2", {}, "Notifications"),
     data.notifications.length ? h("div", { class: "card" }, data.notifications.map((n) => h("a", { class: `notif ${n.read ? "" : "new"}`, href: n.link || "#/arbre" },
-      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
+      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲", shared: "📄", upload: "📥" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
       : h("div", { class: "empty" }, "Rien de nouveau pour le moment."),
     data.my_requests.length ? [h("h2", {}, "Mes demandes"), h("div", { class: "card" }, data.my_requests.map((r) => h("a", { class: "notif", href: `#/document/${r.doc_id}` },
       h("span", { class: "nic" }, r.status === "accepted" ? "✅" : r.status === "refused" ? "⛔" : "⏳"),
