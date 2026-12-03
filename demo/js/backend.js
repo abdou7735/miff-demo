@@ -1094,22 +1094,26 @@ export async function handle(method, url, body) {
     db.uploads[uid] = { user_id: user.id, pages, size, mime, text }; save();
     return { upload_id: uid, pages, filename: first, text_found: !!text.trim(), suggestion: s };
   }
-  // Lecture « en arrière-plan » : dans la démo, elle est faite tout de suite, puis gardée en attente.
+  // Lecture « en arrière-plan » : dans la démo, elle est faite tout de suite et le document est rangé.
   if (path === "/api/uploads/background") {
-    const r = await handle("POST", "/api/uploads", body);
-    db.uploads[r.upload_id].job = { state: "ready", filename: r.filename, pages: r.pages, text_found: r.text_found, suggestion: r.suggestion, started: Date.now() / 1000 };
-    save(); return { upload_id: r.upload_id, state: "processing", filename: r.filename };
+    const r = await handle("POST", "/api/uploads", body); const sg = r.suggestion;
+    const d = await handle("POST", "/api/documents", { upload_id: r.upload_id, title: sg.title, folder_id: sg.folder_id, person_id: sg.person_id,
+      doc_type: sg.doc_type, year: sg.year || "", fields: sg.fields || {}, visibility: "private", targets: [] });
+    db.jobs = db.jobs || {};
+    db.jobs[r.upload_id] = { user_id: user.id, state: "filed", filename: r.filename, doc_id: d.id }; save();
+    return { upload_id: r.upload_id, state: "processing", filename: r.filename };
   }
-  if (path === "/api/uploads/pending") {
-    return Object.entries(db.uploads).filter(([, u]) => u.user_id === user.id && u.job)
-      .map(([id, u]) => ({ upload_id: id, state: u.job.state, filename: u.job.filename, started: u.job.started, title: u.job.suggestion?.title }))
-      .sort((a, b) => b.started - a.started);
-  }
+  if (path === "/api/uploads/pending") return [];
   if (R(/^\/api\/uploads\/(\w+)\/status$/)) {
-    const u = db.uploads[m[1]]; if (!u || u.user_id !== user.id || !u.job) fail(404, "Ce document n'est plus en attente.");
-    return { upload_id: m[1], ...u.job };
+    const j = (db.jobs || {})[m[1]]; if (!j || j.user_id !== user.id) fail(404, "Ce document n'est plus en attente.");
+    return { upload_id: m[1], state: j.state, filename: j.filename, doc_id: j.doc_id, chosen: false };
   }
-  if (method === "DELETE" && R(/^\/api\/uploads\/(\w+)$/)) { delete db.uploads[m[1]]; save(); return { ok: true }; }
+  if (method === "POST" && R(/^\/api\/uploads\/(\w+)\/choice$/)) {
+    const j = (db.jobs || {})[m[1]]; if (!j || j.user_id !== user.id) fail(404, "Ce document n'est plus en attente.");
+    await handle("PATCH", `/api/documents/${j.doc_id}`, body);
+    return { state: "filed", doc_id: j.doc_id };
+  }
+  if (method === "DELETE" && R(/^\/api\/uploads\/(\w+)$/)) { if (db.jobs) delete db.jobs[m[1]]; save(); return { ok: true }; }
   if (R(/^\/api\/uploads\/(\w+)\/preview$/)) return (await getFile(`up-${m[1]}-1`)) || fail(404, "Aperçu indisponible pour un PDF dans la démo.");
 
   // Réglages
