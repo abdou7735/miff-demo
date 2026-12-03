@@ -1,8 +1,9 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796210768";
-import { errBox, h, icon, initials } from "./ui.js?v=1796210768";
-import * as V from "./views.js?v=1796210768";
-import { lockAtStart } from "./lock.js?v=1796210768";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796287053";
+import { errBox, h, icon, initials } from "./ui.js?v=1796287053";
+import * as V from "./views.js?v=1796287053";
+import { lockAtStart } from "./lock.js?v=1796287053";
+import { checkShared } from "./share.js?v=1796287053";
 
 const app = document.getElementById("app");
 
@@ -19,6 +20,7 @@ const ROUTES = [
   [/^#\/modifier\/(\d+)$/, "Modifier", "documents", (m) => V.viewEditDoc(Number(m[1])), "back"],
   [/^#\/ajouter$/, "Ajouter", "ajouter", () => V.viewAdd()],
   [/^#\/verifier$/, "Vérifier", "ajouter", () => V.viewVerify(), "#/ajouter"],
+  [/^#\/verifier\/([0-9a-f]{32})$/, "Vérifier", "ajouter", (m) => V.viewVerifyJob(m[1]), "#/ajouter"],
   [/^#\/reglages$/, "Réglages", "reglages", () => V.viewSettings()],
   [/^#\/stockage$/, "Stockage", "reglages", () => V.viewStorage(), "#/reglages"],
   [/^#\/a-verifier$/, "À vérifier", "documents", () => V.viewReview(), "#/documents"],
@@ -111,4 +113,4 @@ setInterval(() => { if (V.state.me && document.visibilityState === "visible") V.
 
 window.addEventListener("hashchange", route);
 // Verrou (Face ID, empreinte ou code) avant de montrer quoi que ce soit, puis l'appli.
-lockAtStart().finally(route);
+lockAtStart().finally(() => { route(); setTimeout(checkShared, 500); });

@@ -1,12 +1,12 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796210768";
-import { openScanner } from "./scanner.js?v=1796210768";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796210768";
-import { drawTree, familyView } from "./tree.js?v=1796210768";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796210768";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796210768";
+import { api } from "./api.js?v=1796287053";
+import { openScanner } from "./scanner.js?v=1796287053";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796287053";
+import { drawTree, familyView } from "./tree.js?v=1796287053";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796287053";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796287053";
 
-export const state = { me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
+export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
 export async function loadMembers() {
   state.members = await api.get("/api/members");
@@ -762,32 +762,75 @@ export function viewAdd() {
   const fileIn = h("input", { type: "file", accept: "application/pdf,image/*", multiple: true, hidden: true,
     onchange: (e) => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) analyze(fs); } });
   const status = h("div");
+  const waiting = h("div");
+  // Envoi seulement : la lecture continue sur le serveur, même si on quitte la page ou ferme l'appli.
   async function analyze(files) {
-    status.replaceChildren(h("div", { class: "card", style: "text-align:center" }, h("div", { class: "spinner" }), h("b", {}, "Lecture du document…"), h("p", { class: "muted small" }, "Le NAS lit le texte et cherche de quel document il s'agit. Cela peut prendre quelques secondes.")));
+    status.replaceChildren(h("div", { class: "card", style: "text-align:center" }, h("div", { class: "spinner" }), h("b", {}, "Envoi du document…"),
+      h("p", { class: "muted small" }, "Juste le temps d'envoyer le fichier. Ensuite, vous pourrez faire autre chose pendant la lecture.")));
     const fd = new FormData();
     files.forEach((f, i) => fd.append("files", f, f.name || `page-${i + 1}.jpg`));
     try {
-      const r = await api.form("/api/uploads", fd);
-      state.pending = r;
-      location.hash = "#/verifier";
+      const r = await api.form("/api/uploads/background", fd);
+      location.hash = `#/verifier/${r.upload_id}`;
     } catch (e) { status.replaceChildren(errBox(e)); }
   }
+  // Documents envoyés mais pas encore rangés (lecture en cours, ou prêts à vérifier).
+  api.get("/api/uploads/pending").then((list) => {
+    if (!list.length) return;
+    waiting.replaceChildren(h("div", { class: "card", style: "margin-top:14px" },
+      h("h3", { style: "margin:0 0 8px" }, "📥 En attente de rangement"),
+      ...list.map((j) => h("a", { class: "row autolink", href: `#/verifier/${j.upload_id}`, style: "display:flex;justify-content:space-between;gap:10px;padding:10px 0;color:inherit;text-decoration:none;border-top:1px solid #eef2ef" },
+        h("span", {}, j.title || j.filename),
+        h("span", { class: "muted small" }, j.state === "processing" ? "⏳ lecture…" : j.state === "ready" ? "À vérifier ›" : "⚠️ erreur")))));
+  }).catch(() => {});
+  // Fichiers reçus par « Partager » depuis une autre appli du téléphone.
+  if (state.shared && state.shared.length) { const fs = state.shared; state.shared = null; setTimeout(() => analyze(fs)); }
   return [
     h("button", { class: "scanbig", onclick: () => openScanner({ onDone: (blobs) => analyze(blobs.map((b, i) => new File([b], `scan-page-${i + 1}.jpg`, { type: "image/jpeg" }))) }) },
       icon("scan"), h("span", {}, h("b", {}, "Scanner un document"), h("small", {}, "Avec l'appareil photo. Bords détectés, plusieurs pages, un seul PDF."))),
     h("button", { class: "scanbig alt", style: "margin-top:12px", onclick: () => fileIn.click() },
       icon("upload"), h("span", {}, h("b", {}, "Importer un fichier"), h("small", {}, "PDF ou photos déjà sur le téléphone."))),
-    fileIn, status,
-    h("div", { class: "hint" }, "Après l'envoi, MemoDoc reconnaît le document (bulletin, acte de naissance…), remplit les cases et propose le bon dossier. Vous vérifiez, puis vous validez."),
+    fileIn, status, waiting,
+    h("div", { class: "hint" }, "Après l'envoi, MemoDoc reconnaît le document (bulletin, acte de naissance…), remplit les cases et propose le bon dossier. Vous pouvez quitter la page pendant la lecture : une notification vous prévient quand c'est prêt."),
   ];
 }
 
-export async function viewVerify() {
+// Un document envoyé : on attend la fin de la lecture (sans bloquer), puis on vérifie et on range.
+let jobPoll = 0;
+export async function viewVerifyJob(uid) {
+  const hash = location.hash, me = ++jobPoll;
+  let st = await api.get(`/api/uploads/${uid}/status`);
+  if (st.state === "processing") {
+    const box = h("div", { class: "card", style: "text-align:center" }, h("div", { class: "spinner" }), h("b", {}, "Lecture du document…"),
+      h("p", { class: "muted small" }, `« ${st.filename} »`),
+      h("p", { class: "small" }, "Vous pouvez quitter cette page ou fermer l'appli : la lecture continue. Vous recevrez une notification quand le document sera prêt à ranger."),
+      h("a", { class: "btn ghost", href: "#/arbre" }, "Faire autre chose"));
+    const poll = async () => {
+      if (location.hash !== hash || me !== jobPoll) return;
+      try { st = await api.get(`/api/uploads/${uid}/status`); } catch { setTimeout(poll, 4000); return; }
+      if (location.hash !== hash || me !== jobPoll) return;
+      if (st.state === "processing") setTimeout(poll, 2000);
+      else window.dispatchEvent(new HashChangeEvent("hashchange")); // prêt : on affiche le formulaire
+    };
+    setTimeout(poll, 2000);
+    return [box];
+  }
+  if (st.state === "error") {
+    return [h("div", { class: "card" }, h("b", {}, "⚠️ " + st.error),
+      h("div", { style: "display:flex;gap:8px;margin-top:12px" },
+        h("a", { class: "btn", href: "#/ajouter" }, "Renvoyer un document"),
+        h("button", { class: "btn ghost", onclick: async () => { await api.del(`/api/uploads/${uid}`); location.hash = "#/ajouter"; } }, "Retirer")))];
+  }
+  state.pending = { ...st };
+  return viewVerify(true);
+}
+
+export async function viewVerify(fromJob = false) {
   const pend = state.pending;
   if (!pend) { location.hash = "#/ajouter"; return []; }
   const s = pend.suggestion;
   await loadMembers();
-  return docForm({
+  const form = await docForm({
     header: h("div", { class: "detected" }, h("b", {}, pend.filename + (pend.pages > 1 ? ` (${pend.pages} pages)` : "")),
       s.recognized ? `Reconnu : ${s.doc_type_label.toLowerCase()}. Les cases sont remplies avec ce qui a été lu sur le document.`
         : pend.text_found ? "Type de document non reconnu : choisissez le dossier vous-même." : "Aucun texte lisible : remplissez les cases vous-même."),
@@ -800,6 +843,12 @@ export async function viewVerify() {
       state.pending = null; toast("Document rangé"); location.hash = `#/document/${r.id}`;
     },
   });
+  if (!fromJob) return form;
+  const drop = h("button", { class: "btn ghost", style: "margin-top:10px;width:100%", onclick: async () => {
+    if (!(await ask("Retirer ce document sans le ranger ?"))) return;
+    await api.del(`/api/uploads/${pend.upload_id}`); state.pending = null; location.hash = "#/ajouter";
+  } }, "Ne pas garder ce document");
+  return [...(Array.isArray(form) ? form : [form]), drop];
 }
 
 export async function viewEditDoc(id) {
@@ -1644,7 +1693,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796210768")).default;
+  const qrcode = (await import("./qrcode.js?v=1796287053")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

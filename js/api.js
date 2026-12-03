@@ -20,7 +20,7 @@ export function media(url) {
 let demoBackend = null;
 
 async function callDemo(method, url, body) {
-  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796210768");
+  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796287053");
   try { return await demoBackend.handle(method, url, body); }
   catch (e) {
     if (e.status === 401 && !url.startsWith("/api/login") && !url.startsWith("/api/me")) location.hash = "#/connexion";
@@ -43,7 +43,8 @@ async function call0(method, url, body, isForm = false) {
   }
   let r;
   // Jamais d'attente sans fin : au bout de 25 s, on abandonne et on le dit.
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
+  // Envoi de fichiers : bien plus long permis (gros PDF, réseau lent).
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), isForm ? 10 * 60000 : 25000);
   opt.signal = ctl.signal;
   try { r = await fetch(url, opt); }
   catch { throw new ApiError(0, "Impossible de joindre le serveur MemoDoc. Êtes-vous connecté au réseau ?"); }

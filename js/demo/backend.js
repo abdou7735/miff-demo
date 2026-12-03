@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796210768";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796210768";
-import { makeSeedPages, SEED } from "./seed.js?v=1796210768";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796287053";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796287053";
+import { makeSeedPages, SEED } from "./seed.js?v=1796287053";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -1065,7 +1065,7 @@ export async function handle(method, url, body) {
   }
   if (path === "/api/uploads") {
     const files = body.getAll("files");
-    const uid = Math.random().toString(16).slice(2) + Date.now().toString(16);
+    const uid = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const first = files[0]?.name || "fichier";
     let pages = 0, size = 0, text = "", mime = "image/jpeg";
     if (files.length === 1 && (files[0].type === "application/pdf" || /\.pdf$/i.test(first))) {
@@ -1094,6 +1094,22 @@ export async function handle(method, url, body) {
     db.uploads[uid] = { user_id: user.id, pages, size, mime, text }; save();
     return { upload_id: uid, pages, filename: first, text_found: !!text.trim(), suggestion: s };
   }
+  // Lecture « en arrière-plan » : dans la démo, elle est faite tout de suite, puis gardée en attente.
+  if (path === "/api/uploads/background") {
+    const r = await handle("POST", "/api/uploads", body);
+    db.uploads[r.upload_id].job = { state: "ready", filename: r.filename, pages: r.pages, text_found: r.text_found, suggestion: r.suggestion, started: Date.now() / 1000 };
+    save(); return { upload_id: r.upload_id, state: "processing", filename: r.filename };
+  }
+  if (path === "/api/uploads/pending") {
+    return Object.entries(db.uploads).filter(([, u]) => u.user_id === user.id && u.job)
+      .map(([id, u]) => ({ upload_id: id, state: u.job.state, filename: u.job.filename, started: u.job.started, title: u.job.suggestion?.title }))
+      .sort((a, b) => b.started - a.started);
+  }
+  if (R(/^\/api\/uploads\/(\w+)\/status$/)) {
+    const u = db.uploads[m[1]]; if (!u || u.user_id !== user.id || !u.job) fail(404, "Ce document n'est plus en attente.");
+    return { upload_id: m[1], ...u.job };
+  }
+  if (method === "DELETE" && R(/^\/api\/uploads\/(\w+)$/)) { delete db.uploads[m[1]]; save(); return { ok: true }; }
   if (R(/^\/api\/uploads\/(\w+)\/preview$/)) return (await getFile(`up-${m[1]}-1`)) || fail(404, "Aperçu indisponible pour un PDF dans la démo.");
 
   // Réglages
