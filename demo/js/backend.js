@@ -861,6 +861,32 @@ export async function handle(method, url, body) {
   // Dossiers et documents
   const visible = () => db.docs.filter((d) => canView(user, d, tree));
   const lockedDocs = () => db.docs.filter((d) => !d.hidden && !d.review && !canView(user, d, tree) && !isChild(tree.m.get(d.person_id)));
+  // Dossiers créés par la famille
+  if (path === "/api/folders" && method === "POST") {
+    const name = String(body.name || "").replace(/\s+/g, " ").trim().slice(0, 60); if (!name) fail(400, "Donnez un nom au dossier.");
+    const nid = () => Math.max(0, ...db.folders.map((f) => f.id)) + 1;
+    if (!body.parent_id) {
+      if (db.folders.some((f) => !f.parent_id && f.name.toLowerCase() === name.toLowerCase())) fail(400, "Cette catégorie existe déjà.");
+      const top = { id: nid(), parent_id: null, slug: "perso-" + Date.now(), name, default_visibility: "private", created_by: user.id }; db.folders.push(top);
+      const sub = { id: nid(), parent_id: top.id, slug: "perso-s" + Date.now(), name, default_visibility: "private", created_by: user.id }; db.folders.push(sub);
+      save(); return { id: sub.id, parent_id: top.id, name };
+    }
+    const parent = db.folders.find((f) => f.id === Number(body.parent_id) && !f.parent_id); if (!parent) fail(400, "Choisissez une catégorie.");
+    if (db.folders.some((f) => f.parent_id === parent.id && f.name.toLowerCase() === name.toLowerCase())) fail(400, "Ce dossier existe déjà dans cette catégorie.");
+    const f = { id: nid(), parent_id: parent.id, slug: "perso-" + Date.now(), name, default_visibility: parent.default_visibility, created_by: user.id };
+    db.folders.push(f); save(); return { id: f.id, parent_id: parent.id, name };
+  }
+  if (R(/^\/api\/folders\/(\d+)$/) && (method === "PATCH" || method === "DELETE")) {
+    const f = db.folders.find((x) => x.id === Number(m[1])); if (!f) fail(404, "Dossier introuvable");
+    if (!f.created_by) fail(400, "Les dossiers de base de MemoDoc ne peuvent pas être modifiés.");
+    if (method === "PATCH") { f.name = String(body.name || "").trim().slice(0, 60) || f.name; save(); return { ok: true }; }
+    const ids = [f.id, ...db.folders.filter((x) => x.parent_id === f.id).map((x) => x.id)];
+    if (db.docs.some((d) => ids.includes(d.folder_id))) fail(400, "Ce dossier contient des documents : déplacez-les d'abord.");
+    db.folders = db.folders.filter((x) => !ids.includes(x.id));
+    const p = db.folders.find((x) => x.id === f.parent_id);
+    if (p && p.created_by && !db.folders.some((x) => x.parent_id === p.id)) db.folders = db.folders.filter((x) => x !== p);
+    save(); return { ok: true };
+  }
   if (path === "/api/folders") {
     const gens = tree.generations();
     let docs = visible();
@@ -870,7 +896,7 @@ export async function handle(method, url, body) {
     if (q.get("person")) docs = docs.filter((d) => d.person_id === Number(q.get("person")));
     else if (q.get("generation") !== null && q.get("generation") !== "") docs = docs.filter((d) => d.person_id && gens.get(d.person_id) === Number(q.get("generation")));
     const counts = {}; for (const d of all) counts[d.folder_id] = (counts[d.folder_id] || 0) + 1;
-    const tops = db.folders.filter((f) => !f.parent_id).map((f) => { const ch = db.folders.filter((s) => s.parent_id === f.id).map((s) => ({ ...s, count: counts[s.id] || 0 })); return { ...f, children: ch, count: ch.reduce((a, s) => a + s.count, 0) }; });
+    const tops = db.folders.filter((f) => !f.parent_id).map((f) => { const ch = db.folders.filter((s) => s.parent_id === f.id).map((s) => ({ ...s, count: counts[s.id] || 0, custom: !!s.created_by, can_edit: !!s.created_by })); return { ...f, children: ch, count: ch.reduce((a, s) => a + s.count, 0) }; });
     const my = gens.get(user.member_id) || 0;
     return { folders: tops, generations: [...new Set(gens.values())].sort((a, b) => a - b).map((g) => ({ value: g, label: genLabel(g, my) })), my_generation: my,
       mine_count: docs.filter((d) => d.owner_user_id === user.id).length, shared_count: docs.filter((d) => d.owner_user_id !== user.id).length };
@@ -1106,12 +1132,19 @@ export async function handle(method, url, body) {
   }
   // Lecture « en arrière-plan » : dans la démo, elle est faite tout de suite et le document est rangé.
   if (path === "/api/uploads/background") {
-    const r = await handle("POST", "/api/uploads", body); const sg = r.suggestion;
-    const d = await handle("POST", "/api/documents", { upload_id: r.upload_id, title: sg.title, folder_id: sg.folder_id, person_id: sg.person_id,
-      doc_type: sg.doc_type, year: sg.year || "", fields: sg.fields || {}, visibility: "private", targets: [] });
-    db.jobs = db.jobs || {};
-    db.jobs[r.upload_id] = { user_id: user.id, state: "filed", filename: r.filename, doc_id: d.id }; save();
-    return { upload_id: r.upload_id, state: "processing", filename: r.filename };
+    const all = body.getAll("files");
+    const groups = all.every((f) => /^scan-page-/.test(f.name || "")) ? [all] : all.map((f) => [f]);
+    const out = [];
+    for (const g of groups) {
+      const fd = new FormData(); g.forEach((f) => fd.append("files", f, f.name));
+      const r = await handle("POST", "/api/uploads", fd); const sg = r.suggestion;
+      const d = await handle("POST", "/api/documents", { upload_id: r.upload_id, title: sg.title, folder_id: sg.folder_id, person_id: sg.person_id,
+        doc_type: sg.doc_type, year: sg.year || "", fields: sg.fields || {}, visibility: "private", targets: [] });
+      db.jobs = db.jobs || {};
+      db.jobs[r.upload_id] = { user_id: user.id, state: "filed", filename: r.filename, doc_id: d.id }; save();
+      out.push({ upload_id: r.upload_id, state: "processing", filename: r.filename });
+    }
+    return { ...out[0], uploads: out };
   }
   if (path === "/api/uploads/pending") return [];
   if (R(/^\/api\/uploads\/(\w+)\/status$/)) {
