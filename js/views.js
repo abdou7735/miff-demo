@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796287053";
-import { openScanner } from "./scanner.js?v=1796287053";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796287053";
-import { drawTree, familyView } from "./tree.js?v=1796287053";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796287053";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796287053";
+import { api } from "./api.js?v=1796287846";
+import { openScanner } from "./scanner.js?v=1796287846";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796287846";
+import { drawTree, familyView } from "./tree.js?v=1796287846";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796287846";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796287846";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -768,7 +768,12 @@ export function viewAdd() {
     status.replaceChildren(h("div", { class: "card", style: "text-align:center" }, h("div", { class: "spinner" }), h("b", {}, "Envoi du document…"),
       h("p", { class: "muted small" }, "Juste le temps d'envoyer le fichier. Ensuite, vous pourrez faire autre chose pendant la lecture.")));
     const fd = new FormData();
-    files.forEach((f, i) => fd.append("files", f, f.name || `page-${i + 1}.jpg`));
+    for (const [i, f] of files.entries()) {
+      // Photos du téléphone : réduites avant l'envoi (bien plus rapide, la lecture reste aussi bonne).
+      let b = f;
+      if (/^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 1500000) b = (await fitJpeg(f, 2400).catch(() => null)) || f;
+      fd.append("files", b, (f.name || `page-${i + 1}.jpg`).replace(/\.(png|webp)$/i, b === f ? ".$1" : ".jpg"));
+    }
     try {
       const r = await api.form("/api/uploads/background", fd);
       location.hash = `#/verifier/${r.upload_id}`;
@@ -797,40 +802,63 @@ export function viewAdd() {
 
 // Un document envoyé : on attend la fin de la lecture (sans bloquer), puis on vérifie et on range.
 let jobPoll = 0;
+// Un document envoyé : la lecture continue sur le serveur, puis il est rangé tout seul.
+// Pendant ce temps, on peut quitter la page, ou choisir soi-même où le ranger.
 export async function viewVerifyJob(uid) {
   const hash = location.hash, me = ++jobPoll;
-  let st = await api.get(`/api/uploads/${uid}/status`);
-  if (st.state === "processing") {
-    const box = h("div", { class: "card", style: "text-align:center" }, h("div", { class: "spinner" }), h("b", {}, "Lecture du document…"),
-      h("p", { class: "muted small" }, `« ${st.filename} »`),
-      h("p", { class: "small" }, "Vous pouvez quitter cette page ou fermer l'appli : la lecture continue. Vous recevrez une notification quand le document sera prêt à ranger."),
-      h("a", { class: "btn ghost", href: "#/arbre" }, "Faire autre chose"));
-    const poll = async () => {
-      if (location.hash !== hash || me !== jobPoll) return;
-      try { st = await api.get(`/api/uploads/${uid}/status`); } catch { setTimeout(poll, 4000); return; }
-      if (location.hash !== hash || me !== jobPoll) return;
-      if (st.state === "processing") setTimeout(poll, 2000);
-      else window.dispatchEvent(new HashChangeEvent("hashchange")); // prêt : on affiche le formulaire
-    };
-    setTimeout(poll, 2000);
-    return [box];
-  }
+  const st = await api.get(`/api/uploads/${uid}/status`);
+  if (st.state === "filed") { location.replace(`#/document/${st.doc_id}`); return []; }
   if (st.state === "error") {
     return [h("div", { class: "card" }, h("b", {}, "⚠️ " + st.error),
       h("div", { style: "display:flex;gap:8px;margin-top:12px" },
         h("a", { class: "btn", href: "#/ajouter" }, "Renvoyer un document"),
         h("button", { class: "btn ghost", onclick: async () => { await api.del(`/api/uploads/${uid}`); location.hash = "#/ajouter"; } }, "Retirer")))];
   }
-  state.pending = { ...st };
-  return viewVerify(true);
+  const manual = h("div");
+  const box = h("div", { class: "card", style: "text-align:center" }, h("div", { class: "spinner" }), h("b", {}, "Lecture du document…"),
+    h("p", { class: "muted small" }, `« ${st.filename} »`),
+    h("p", { class: "small" }, st.chosen ? "Votre choix est noté : le document sera rangé là dès la fin de la lecture."
+      : "Il sera rangé automatiquement à la fin. Vous pouvez quitter cette page ou fermer l'appli : une notification vous préviendra."),
+    st.chosen ? null : h("button", { class: "btn", style: "margin-top:6px", onclick: () => showManual() }, "Choisir moi-même maintenant"),
+    h("a", { class: "btn ghost", style: "margin-top:8px", href: "#/arbre" }, "Faire autre chose"));
+  async function showManual() {
+    await loadMembers();
+    const form = await docForm({
+      header: h("div", { class: "detected" }, h("b", {}, st.filename), "Choisissez où ranger ce document. La lecture continue en arrière-plan."),
+      preview: null,
+      values: { title: st.filename.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), folder_id: null, person_id: state.me.member.id, year: "", fields: {}, visibility: "private", targets: [] },
+      warn: {}, submitLabel: "Ranger ici",
+      onSubmit: async (body) => {
+        const r = await api.post(`/api/uploads/${uid}/choice`, body);
+        if (r.state === "filed") { toast("Document rangé"); location.hash = `#/document/${r.doc_id}`; }
+        else { toast("C'est noté : il sera rangé là dès la fin de la lecture"); location.hash = "#/documents"; }
+      },
+    });
+    box.hidden = true;
+    manual.replaceChildren(...[form].flat());
+  }
+  const poll = async () => {
+    if (location.hash !== hash || me !== jobPoll) return;
+    let s2;
+    try { s2 = await api.get(`/api/uploads/${uid}/status`); } catch { setTimeout(poll, 4000); return; }
+    if (location.hash !== hash || me !== jobPoll) return;
+    if (s2.state === "processing") { setTimeout(poll, 1500); return; }
+    if (manual.childNodes.length && s2.state === "filed") {
+      // La personne remplit le formulaire : on la laisse finir, son choix corrigera le rangement.
+      return;
+    }
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
+  setTimeout(poll, 1500);
+  return [box, manual];
 }
 
-export async function viewVerify(fromJob = false) {
+export async function viewVerify() {
   const pend = state.pending;
   if (!pend) { location.hash = "#/ajouter"; return []; }
   const s = pend.suggestion;
   await loadMembers();
-  const form = await docForm({
+  return docForm({
     header: h("div", { class: "detected" }, h("b", {}, pend.filename + (pend.pages > 1 ? ` (${pend.pages} pages)` : "")),
       s.recognized ? `Reconnu : ${s.doc_type_label.toLowerCase()}. Les cases sont remplies avec ce qui a été lu sur le document.`
         : pend.text_found ? "Type de document non reconnu : choisissez le dossier vous-même." : "Aucun texte lisible : remplissez les cases vous-même."),
@@ -843,12 +871,6 @@ export async function viewVerify(fromJob = false) {
       state.pending = null; toast("Document rangé"); location.hash = `#/document/${r.id}`;
     },
   });
-  if (!fromJob) return form;
-  const drop = h("button", { class: "btn ghost", style: "margin-top:10px;width:100%", onclick: async () => {
-    if (!(await ask("Retirer ce document sans le ranger ?"))) return;
-    await api.del(`/api/uploads/${pend.upload_id}`); state.pending = null; location.hash = "#/ajouter";
-  } }, "Ne pas garder ce document");
-  return [...(Array.isArray(form) ? form : [form]), drop];
 }
 
 export async function viewEditDoc(id) {
@@ -1693,7 +1715,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796287053")).default;
+  const qrcode = (await import("./qrcode.js?v=1796287846")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
