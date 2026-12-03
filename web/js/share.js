@@ -1,5 +1,6 @@
 // « Partager » depuis une autre appli du téléphone (PDF, photos) : les fichiers arrivent dans « Ajouter ».
 import { state } from "./views.js";
+import { DEMO, server } from "./api.js";
 
 const cap = window.Capacitor;
 const IN_APP = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
@@ -31,7 +32,16 @@ export async function checkShared() {
   } catch { /* pas de plugin (ancienne version de l'appli) */ } finally { busy = false; }
 }
 
+// iPhone : l'extension « Partager » envoie elle-même le fichier au serveur ; elle a besoin de l'adresse et de la session.
+async function syncAuth() {
+  const p = plugin();
+  if (!p || !p.setAuth) return;
+  try { await p.setAuth({ url: DEMO ? "" : server.url, token: DEMO ? "" : server.token }); } catch { /* Android ou ancienne version */ }
+}
+
 if (IN_APP) {
+  syncAuth();
+  window.addEventListener("miff-token", syncAuth);
   window.addEventListener("memodocShare", checkShared);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(checkShared, 300); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(checkShared, 300); syncAuth(); } });
 }

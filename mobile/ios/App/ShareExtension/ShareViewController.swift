@@ -1,10 +1,9 @@
 import UIKit
 import UniformTypeIdentifiers
 
-// « Partager » → MemoDoc : on dépose les PDF et photos dans le dossier partagé avec l'appli,
-// puis on ouvre MemoDoc, qui les envoie et propose de les ranger.
+// « Partager » → MemoDoc : l'extension envoie elle-même les PDF et photos au serveur de la famille.
+// Le serveur lit le document et le range tout seul ; une notification prévient quand c'est fait.
 class ShareViewController: UIViewController {
-    private let group = "group.fr.memodoc.famille"
     private let label = UILabel()
     private let spinner = UIActivityIndicatorView(style: .large)
     private var started = false
@@ -38,69 +37,103 @@ class ShareViewController: UIViewController {
         super.viewDidAppear(animated)
         if started { return }
         started = true
+        guard let auth = SharedAuth.load() else {
+            return finish("Ouvrez d'abord MemoDoc et connectez-vous une fois. Ensuite, « Partager » enverra vos documents directement.", ok: false)
+        }
         let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
-        guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
-            .appendingPathComponent("Partages", isDirectory: true) else { return finish(0) }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let stamp = String(Int(Date().timeIntervalSince1970 * 1000))
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         let wait = DispatchGroup()
-        var saved = 0
         let lock = NSLock()
+        var files: [(Int, URL, String, String)] = []   // ordre, fichier, nom, type
         for (i, p) in providers.enumerated() {
-            let type: UTType
-            if p.hasItemConformingToTypeIdentifier(UTType.pdf.identifier) { type = .pdf }
-            else if p.hasItemConformingToTypeIdentifier(UTType.image.identifier) { type = .image }
-            else { continue }
+            let isPdf = p.hasItemConformingToTypeIdentifier(UTType.pdf.identifier)
+            guard isPdf || p.hasItemConformingToTypeIdentifier(UTType.image.identifier) else { continue }
             wait.enter()
-            p.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
+            p.loadFileRepresentation(forTypeIdentifier: isPdf ? UTType.pdf.identifier : UTType.image.identifier) { url, _ in
                 defer { wait.leave() }
                 guard let url = url else { return }
-                var name = p.suggestedName ?? url.deletingPathExtension().lastPathComponent
-                let ext = url.pathExtension.isEmpty ? (type == .pdf ? "pdf" : "jpg") : url.pathExtension
-                if !name.lowercased().hasSuffix("." + ext.lowercased()) { name += "." + ext }
-                name = name.replacingOccurrences(of: "/", with: "-")
-                let dest = dir.appendingPathComponent(String(format: "%@-%03d__%@", stamp, i, name))
-                if (try? FileManager.default.copyItem(at: url, to: dest)) != nil {
-                    lock.lock(); saved += 1; lock.unlock()
+                var name = (p.suggestedName ?? url.deletingPathExtension().lastPathComponent).replacingOccurrences(of: "/", with: "-")
+                if isPdf {
+                    if !name.lowercased().hasSuffix(".pdf") { name += ".pdf" }
+                    let dest = tmp.appendingPathComponent("\(i).pdf")
+                    if (try? FileManager.default.copyItem(at: url, to: dest)) != nil {
+                        lock.lock(); files.append((i, dest, name, "application/pdf")); lock.unlock()
+                    }
+                } else if let jpg = Self.jpeg(at: url) {
+                    // Photos (même HEIC) : en JPEG, réduites, pour un envoi rapide.
+                    name = (name as NSString).deletingPathExtension + ".jpg"
+                    let dest = tmp.appendingPathComponent("\(i).jpg")
+                    if (try? jpg.write(to: dest)) != nil {
+                        lock.lock(); files.append((i, dest, name, "image/jpeg")); lock.unlock()
+                    }
                 }
             }
         }
-        wait.notify(queue: .main) { self.finish(saved) }
+        wait.notify(queue: .main) {
+            let sorted = files.sorted { $0.0 < $1.0 }
+            if sorted.isEmpty { return self.finish("MemoDoc accepte les PDF et les photos. Ce fichier n'a pas pu être ajouté.", ok: false) }
+            self.label.text = sorted.count > 1 ? "Envoi de \(sorted.count) fichiers…" : "Envoi du document…"
+            self.upload(sorted.map { ($0.1, $0.2, $0.3) }, auth: auth, tmp: tmp)
+        }
     }
 
-    private func finish(_ saved: Int) {
+    private static func jpeg(at url: URL) -> Data? {
+        guard let img = UIImage(contentsOfFile: url.path) else { return nil }
+        let maxSide: CGFloat = 2400
+        let k = min(1, maxSide / max(img.size.width, img.size.height))
+        let size = CGSize(width: (img.size.width * k).rounded(), height: (img.size.height * k).rounded())
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        let out = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        return out.jpegData(compressionQuality: 0.9)
+    }
+
+    private func upload(_ files: [(URL, String, String)], auth: (url: String, token: String), tmp: URL) {
+        guard let endpoint = URL(string: auth.url + "/api/uploads/background") else {
+            return finish("L'adresse du serveur MemoDoc est invalide. Ouvrez MemoDoc pour vérifier.", ok: false)
+        }
+        let boundary = "memodoc-" + UUID().uuidString
+        let bodyURL = tmp.appendingPathComponent("body")
+        FileManager.default.createFile(atPath: bodyURL.path, contents: nil)
+        guard let out = try? FileHandle(forWritingTo: bodyURL) else { return finish("Envoi impossible.", ok: false) }
+        for (file, name, type) in files {
+            let safe = name.replacingOccurrences(of: "\"", with: "'")
+            out.write("--\(boundary)\r\nContent-Disposition: form-data; name=\"files\"; filename=\"\(safe)\"\r\nContent-Type: \(type)\r\n\r\n".data(using: .utf8)!)
+            if let d = try? Data(contentsOf: file) { out.write(d) }
+            out.write("\r\n".data(using: .utf8)!)
+        }
+        out.write("--\(boundary)--\r\n".data(using: .utf8)!)
+        try? out.close()
+
+        var req = URLRequest(url: endpoint, timeoutInterval: 600)
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(auth.token)", forHTTPHeaderField: "Authorization")
+        req.setValue("1", forHTTPHeaderField: "X-Miff")
+        req.setValue("1", forHTTPHeaderField: "X-Miff-App")
+        URLSession.shared.uploadTask(with: req, fromFile: bodyURL) { _, resp, err in
+            try? FileManager.default.removeItem(at: tmp)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            DispatchQueue.main.async {
+                if err != nil || code == 0 {
+                    self.finish("Impossible de joindre le serveur MemoDoc. Vérifiez la connexion et réessayez.", ok: false)
+                } else if code == 401 {
+                    self.finish("Votre session MemoDoc est terminée. Ouvrez MemoDoc pour vous reconnecter, puis réessayez.", ok: false)
+                } else if code >= 400 {
+                    self.finish("Le serveur MemoDoc n'a pas accepté ce fichier (erreur \(code)).", ok: false)
+                } else {
+                    self.finish("Envoyé ! MemoDoc lit le document et le range tout seul. Une notification vous préviendra.", ok: true)
+                }
+            }
+        }.resume()
+    }
+
+    private func finish(_ text: String, ok: Bool) {
         spinner.stopAnimating()
-        if saved == 0 {
-            label.text = "MemoDoc accepte les PDF et les photos. Ce fichier n'a pas pu être ajouté."
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.extensionContext?.completeRequest(returningItems: nil) }
-            return
+        label.text = (ok ? "✅ " : "⚠️ ") + text
+        DispatchQueue.main.asyncAfter(deadline: .now() + (ok ? 1.8 : 3.5)) {
+            self.extensionContext?.completeRequest(returningItems: nil)
         }
-        label.text = saved > 1 ? "\(saved) fichiers ajoutés. Ouverture de MemoDoc…" : "Document ajouté. Ouverture de MemoDoc…"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            let opened = self.openApp()
-            if !opened { self.label.text = "Document ajouté. Ouvrez MemoDoc pour le ranger." }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (opened ? 0.3 : 2.5)) {
-                self.extensionContext?.completeRequest(returningItems: nil)
-            }
-        }
-    }
-
-    // Ouvre l'appli MemoDoc (memodoc://partage). Une extension ne peut pas appeler UIApplication.open
-    // directement : on passe par la même méthode, retrouvée sur l'objet application.
-    private func openApp() -> Bool {
-        guard let url = URL(string: "memodoc://partage") else { return false }
-        let sel = NSSelectorFromString("openURL:options:completionHandler:")
-        var r: UIResponder? = self
-        while let cur = r {
-            if cur.isKind(of: NSClassFromString("UIApplication") ?? UIResponder.self) && cur.responds(to: sel),
-               let imp = cur.method(for: sel) {
-                typealias OpenFn = @convention(c) (AnyObject, Selector, URL, NSDictionary, AnyObject?) -> Void
-                let fn = unsafeBitCast(imp, to: OpenFn.self)
-                fn(cur, sel, url, NSDictionary(), nil)
-                return true
-            }
-            r = cur.next
-        }
-        return false
     }
 }

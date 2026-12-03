@@ -10,7 +10,7 @@ export const server = {
   get url() { return NATIVE ? (localStorage.getItem("miff-server") || "") : ""; },
   set url(v) { localStorage.setItem("miff-server", v.replace(/\/+$/, "")); },
   get token() { return localStorage.getItem("miff-token") || ""; },
-  set token(v) { if (v) localStorage.setItem("miff-token", v); else localStorage.removeItem("miff-token"); },
+  set token(v) { if (v) localStorage.setItem("miff-token", v); else localStorage.removeItem("miff-token"); window.dispatchEvent(new Event("miff-token")); },
 };
 // Adresse d'une image ou d'un fichier du serveur, utilisable dans <img src> (avec la session pour les applis).
 export function media(url) {

@@ -6,8 +6,17 @@ import Capacitor
 public class ShareInboxPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "ShareInboxPlugin"
     public let jsName = "ShareInbox"
-    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise)]
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setAuth", returnType: CAPPluginReturnPromise),
+    ]
     static let group = "group.fr.memodoc.famille"
+
+    // L'appli donne à l'extension « Partager » l'adresse du serveur et la session (vide = déconnecté).
+    @objc func setAuth(_ call: CAPPluginCall) {
+        SharedAuth.save(url: call.getString("url") ?? "", token: call.getString("token") ?? "")
+        call.resolve()
+    }
 
     @objc func take(_ call: CAPPluginCall) {
         let fm = FileManager.default

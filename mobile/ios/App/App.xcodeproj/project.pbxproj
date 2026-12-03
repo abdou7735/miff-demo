@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2287FDEEF00BE7E2881E56D0 /* SharedAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17467B85881B3404FF60FBA /* SharedAuth.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		42121C7E672965D35B8C0888 /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EE79F32F5DAB4DC255719480 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -19,6 +20,7 @@
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
 		BCA4C3919CF4A0BE1EF78C97 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBA13E8370C8CF3F0AC8D221 /* ShareViewController.swift */; };
 		CDD5620128E0167A99167F89 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5056EFB43A64E0191F148C9D /* MainViewController.swift */; };
+		DB2CBD77C75470860CC4890F /* SharedAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17467B85881B3404FF60FBA /* SharedAuth.swift */; };
 		DC6850610A5B9873BDBB334D /* ShareInboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9AE5CBDDE8B570AB585A4D8 /* ShareInboxPlugin.swift */; };
 /* End PBXBuildFile section */
 
@@ -66,6 +68,7 @@
 		D9AE5CBDDE8B570AB585A4D8 /* ShareInboxPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareInboxPlugin.swift; sourceTree = "<group>"; };
 		EBA13E8370C8CF3F0AC8D221 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		EE79F32F5DAB4DC255719480 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F17467B85881B3404FF60FBA /* SharedAuth.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SharedAuth.swift; sourceTree = "<group>"; };
 		FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -151,6 +154,7 @@
 				5056EFB43A64E0191F148C9D /* MainViewController.swift */,
 				D9AE5CBDDE8B570AB585A4D8 /* ShareInboxPlugin.swift */,
 				B31AFF2F07E565FAC498D1D7 /* App.entitlements */,
+				F17467B85881B3404FF60FBA /* SharedAuth.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -305,6 +309,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BCA4C3919CF4A0BE1EF78C97 /* ShareViewController.swift in Sources */,
+				DB2CBD77C75470860CC4890F /* SharedAuth.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -315,6 +320,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				CDD5620128E0167A99167F89 /* MainViewController.swift in Sources */,
 				DC6850610A5B9873BDBB334D /* ShareInboxPlugin.swift in Sources */,
+				2287FDEEF00BE7E2881E56D0 /* SharedAuth.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
