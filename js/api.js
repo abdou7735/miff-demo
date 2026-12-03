@@ -10,7 +10,7 @@ export const server = {
   get url() { return NATIVE ? (localStorage.getItem("miff-server") || "") : ""; },
   set url(v) { localStorage.setItem("miff-server", v.replace(/\/+$/, "")); },
   get token() { return localStorage.getItem("miff-token") || ""; },
-  set token(v) { if (v) localStorage.setItem("miff-token", v); else localStorage.removeItem("miff-token"); },
+  set token(v) { if (v) localStorage.setItem("miff-token", v); else localStorage.removeItem("miff-token"); window.dispatchEvent(new Event("miff-token")); },
 };
 // Adresse d'une image ou d'un fichier du serveur, utilisable dans <img src> (avec la session pour les applis).
 export function media(url) {
@@ -20,7 +20,7 @@ export function media(url) {
 let demoBackend = null;
 
 async function callDemo(method, url, body) {
-  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796287846");
+  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1796293742");
   try { return await demoBackend.handle(method, url, body); }
   catch (e) {
     if (e.status === 401 && !url.startsWith("/api/login") && !url.startsWith("/api/me")) location.hash = "#/connexion";

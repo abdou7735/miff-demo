@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796287846";
-import { openScanner } from "./scanner.js?v=1796287846";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796287846";
-import { drawTree, familyView } from "./tree.js?v=1796287846";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796287846";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796287846";
+import { api } from "./api.js?v=1796293742";
+import { openScanner } from "./scanner.js?v=1796293742";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796293742";
+import { drawTree, familyView } from "./tree.js?v=1796293742";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796293742";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796293742";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1064,9 +1064,17 @@ async function lockCard() {
       : "Votre téléphone n'a pas de code, d'empreinte ni de Face ID : activez-en un dans les réglages du téléphone pour pouvoir verrouiller MemoDoc."));
 }
 
+// Morceau de page qui se remplit quand il est prêt, sans faire attendre le reste.
+function lazy(promise) {
+  const box = h("div", { class: "lazy" });
+  Promise.resolve(promise).then((v) => { box.replaceWith(...[v].flat(Infinity).filter(Boolean)); })
+    .catch(() => box.remove());
+  return box;
+}
+
 export async function viewSettings() {
   const me = state.me;
-  await loadMembers();
+  const membersReady = loadMembers();   // en parallèle : la page s'affiche tout de suite
   const demoBlock = [];
   if (DEMO) {
     const users = await _a.get("/api/demo/users");
@@ -1080,29 +1088,35 @@ export async function viewSettings() {
     ...demoBlock,
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
     h("a", { class: "btn sec", href: `#/personne/${me.member.id}` }, "Voir ma fiche"),
-    await lockCard(),
+    lazy(lockCard()),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "👪 Ajouter ma famille"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Ajout rapide (avec comptes provisoires), fiche complète, ou lien à envoyer."))
       : h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "💍 Ajouter mon conjoint ou mes enfants"),
         h("p", { class: "small muted", style: "margin:4px 0 0" }, "Votre mari, votre femme, vos enfants : ils apparaissent tout de suite dans l'arbre.")),
-    me.is_admin ? await joinCodeCard() : null,
+    me.is_admin ? lazy(joinCodeCard()) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/comptes" }, h("h3", { style: "margin:0" }, "🔑 Comptes et mots de passe"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Sur MemoDoc ou chez Supabase (avec « mot de passe oublié » par mail).")) : null,
     me.is_admin ? h("a", { class: "card autolink", href: "#/demenager" }, h("h3", { style: "margin:0" }, "📦 Déménager MemoDoc"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Exporter toute la famille dans un fichier, pour passer sur un NAS ou un autre hébergement.")) : null,
     h("a", { class: "card autolink", href: "#/automatisations" }, h("h3", { style: "margin:0" }, "⚡ Automatisations"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Relier ma boîte mail : la quittance de loyer, les factures, les fiches de paie… rangées toutes seules chaque mois.")),
-    await whatsappCard(),
+    lazy(whatsappCard()),
     installCard(),
     h("a", { class: "card autolink", href: "#/cles" }, h("h3", { style: "margin:0" }, "🗝 Mes clés"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Mon petit carnet privé : codes, clés et identifiants de mes comptes. Moi seul les vois.")),
     h("a", { class: "card autolink", href: "#/visibilite" }, h("h3", { style: "margin:0" }, "👁 Visibilité par défaut"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Qui voit mes documents, dossier par dossier. Et mes groupes (frères et sœurs, parents, cousins…).")),
   ];
-  if (me.is_admin) {
-    const accs = await api.get("/api/accounts");
+  if (me.is_admin) out.push(lazy((async () => { const part = []; await adminPart(part); return part; })()));
+  out.push(h("h2", {}, "Sécurité"), lazy(emailCard()), lazy(twofaCard()), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
+    h("button", { class: "btn danger", onclick: async () => { await api.post("/api/logout"); location.hash = "#/connexion"; location.reload(); } }, "Se déconnecter"),
+    h("button", { class: "btn ghost", style: "color:#b3261e", onclick: deleteMeSheet }, "Supprimer mon compte"),
+    h("p", { class: "small muted", style: "text-align:center;margin-top:20px" }, `MemoDoc ${me.ocr ? "· lecture automatique active" : "· lecture automatique indisponible (Tesseract manquant)"}`));
+  return out;
+  async function adminPart(out) {
+    const [accs] = await Promise.all([api.get("/api/accounts"), membersReady]);
     const without = state.members.filter((m) => !m.has_account && !m.deceased && !m.death_date);
     out.push(h("h2", {}, "Faire entrer la famille"),
       h("p", { class: "small muted", style: "margin:0" }, "Trois façons : le lien pour rejoindre la famille (en haut de cette page), l'ajout rapide, ou une invitation personnelle (fiche de la personne › « Inviter »)."),
@@ -1129,11 +1143,6 @@ export async function viewSettings() {
         } }, "Mot de passe oublié"))))),
       without.length ? h("div", { class: "hint" }, "Pas encore de compte : ", without.map((m) => m.first_name).join(", "), ". Ouvrez leur fiche dans l'arbre et touchez « Inviter ».") : null);
   }
-  out.push(h("h2", {}, "Sécurité"), await emailCard(), await twofaCard(), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
-    h("button", { class: "btn danger", onclick: async () => { await api.post("/api/logout"); location.hash = "#/connexion"; location.reload(); } }, "Se déconnecter"),
-    h("button", { class: "btn ghost", style: "color:#b3261e", onclick: deleteMeSheet }, "Supprimer mon compte"),
-    h("p", { class: "small muted", style: "text-align:center;margin-top:20px" }, `MemoDoc ${me.ocr ? "· lecture automatique active" : "· lecture automatique indisponible (Tesseract manquant)"}`));
-  return out;
 }
 
 function rerender() { window.dispatchEvent(new HashChangeEvent("hashchange")); }
@@ -1293,7 +1302,7 @@ export async function viewNotifications() {
         inDays === 0 ? wishButton(m, "Souhaiter") : null)))] : null,
     h("h2", {}, "Notifications"),
     data.notifications.length ? h("div", { class: "card" }, data.notifications.map((n) => h("a", { class: `notif ${n.read ? "" : "new"}`, href: n.link || "#/arbre" },
-      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
+      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲", shared: "📄", upload: "📥" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
       : h("div", { class: "empty" }, "Rien de nouveau pour le moment."),
     data.my_requests.length ? [h("h2", {}, "Mes demandes"), h("div", { class: "card" }, data.my_requests.map((r) => h("a", { class: "notif", href: `#/document/${r.doc_id}` },
       h("span", { class: "nic" }, r.status === "accepted" ? "✅" : r.status === "refused" ? "⛔" : "⏳"),
@@ -1520,40 +1529,62 @@ function visOptions() {
 }
 
 export async function viewAutos() {
-  const [data, fdata] = await Promise.all([api.get("/api/autos"), api.get("/api/folders")]);
-  state.groups = await api.get("/api/groups");
-  await loadMembers();
+  const [data, fdata, groups] = await Promise.all([api.get("/api/autos"), api.get("/api/folders"), api.get("/api/groups"), loadMembers()]);
+  state.groups = groups;
   const subs = fdata.folders.flatMap((t) => t.children.map((c) => ({ ...c, top: t.name })));
   const folderName = (id) => { const f = subs.find((x) => x.id === id); return f ? `${f.top} › ${f.name}` : "dossier choisi par MemoDoc"; };
   const visName = (v) => (visOptions().find(([k]) => k === v) || [v, "Personnalisé"])[1];
   const rerender = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
 
-  const mb = data.mailbox;
-  let boxCard;
-  if (!mb) {
+  const boxes = data.mailboxes || (data.mailbox ? [data.mailbox] : []);
+  // Formulaire pour relier une adresse (la première, ou une de plus). Gmail : marche à suivre pas à pas.
+  function addForm() {
     const addr = h("input", { class: "field", type: "email", placeholder: "prenom.nom@gmail.com", autocomplete: "off" });
-    const pass = h("input", { class: "field", type: "password", placeholder: DEMO ? "Dans la démo, écrivez n'importe quoi" : "Mot de passe d'application", autocomplete: "new-password" });
+    const pass = h("input", { class: "field", type: "text", placeholder: DEMO ? "Dans la démo, écrivez n'importe quoi" : "Mot de passe d'application", autocomplete: "off", autocapitalize: "none", spellcheck: false });
     const err = h("div");
-    boxCard = h("div", { class: "card" }, h("h3", {}, "✉️ Relier ma boîte mail"),
-      h("p", { class: "small muted", style: "margin:0 0 8px" }, "MemoDoc relève votre boîte et range tout seul les mails que vous choisissez ci-dessous (quittance, factures…). Les autres mails ne sont ni lus ni gardés, et vos mails restent dans votre boîte."),
-      h("label", { class: "lbl" }, "Mon adresse mail"), addr,
-      h("label", { class: "lbl" }, "Mot de passe d'application"), pass,
-      h("details", { class: "small" }, h("summary", {}, "C'est quoi, un mot de passe d'application ?"),
-        h("p", {}, "C'est un mot de passe spécial, créé seulement pour MemoDoc. Votre vrai mot de passe n'est jamais demandé, et vous pouvez le supprimer quand vous voulez."),
-        h("p", {}, h("b", {}, "Gmail : "), "Compte Google › Sécurité › Validation en deux étapes (à activer) › ", h("a", { href: "https://myaccount.google.com/apppasswords", target: "_blank", rel: "noopener" }, "Mots de passe des applications"), ". Copiez les 16 lettres."),
+    const gmailSteps = h("div", { class: "hint", hidden: true },
+      h("b", {}, "Gmail : il faut un code spécial de Google (pas votre mot de passe habituel)."),
+      h("ol", { style: "margin:8px 0 8px 18px;padding:0" },
+        h("li", {}, "Si ce n'est pas déjà fait, ", h("a", { href: "https://myaccount.google.com/signinoptions/twosv", target: "_blank", rel: "noopener" }, "activez la validation en deux étapes"), "."),
+        h("li", {}, "Touchez le bouton ci-dessous. Nom de l'application : « MemoDoc ». Touchez « Créer »."),
+        h("li", {}, "Google affiche 16 lettres (par ex. « abcd efgh ijkl mnop ») : copiez-les et collez-les ici.")),
+      h("a", { class: "btn sec", href: "https://myaccount.google.com/apppasswords", target: "_blank", rel: "noopener" }, "Créer mon code chez Google"));
+    const passHint = h("div", { class: "small", style: "color:#b3261e;margin-top:4px" });
+    const isGmail = () => /@(gmail|googlemail)\.com\s*$/i.test(addr.value);
+    const check = () => {
+      gmailSteps.hidden = !isGmail();
+      const p = pass.value.replace(/\s+/g, "");
+      passHint.textContent = isGmail() && p && !/^[a-zA-Z]{16}$/.test(p) && !DEMO
+        ? `Ce code fait ${p.length} caractère${p.length > 1 ? "s" : ""} : celui de Google en fait 16 (des lettres seulement).` : "";
+    };
+    addr.addEventListener("input", check); pass.addEventListener("input", check);
+    return [
+      h("label", { class: "lbl" }, "Adresse mail"), addr, gmailSteps,
+      h("label", { class: "lbl" }, "Mot de passe d'application"), pass, passHint,
+      h("details", { class: "small" }, h("summary", {}, "Et pour les autres messageries ?"),
         h("p", {}, h("b", {}, "Orange, Free, SFR, La Poste : "), "votre mot de passe de messagerie habituel suffit en général."),
-        h("p", {}, h("b", {}, "Yahoo, iCloud : "), "créez un « mot de passe d'application » dans les réglages de sécurité du compte.")),
+        h("p", {}, h("b", {}, "Yahoo, iCloud, Outlook : "), "créez un « mot de passe d'application » dans les réglages de sécurité du compte."),
+        h("p", {}, "Ce code ne sert qu'à MemoDoc. Vous pouvez le supprimer quand vous voulez, sans changer votre vrai mot de passe.")),
       err,
       h("button", { class: "btn", onclick: async (e) => {
         e.target.disabled = true; e.target.textContent = "Connexion…";
-        try { await api.put("/api/mailbox", { address: addr.value, password: pass.value }); toast("Boîte mail reliée"); rerender(); }
-        catch (x) { err.replaceChildren(errBox(x)); e.target.disabled = false; e.target.textContent = "Relier ma boîte"; }
-      } }, "Relier ma boîte"));
+        try { await api.put("/api/mailbox", { address: addr.value, password: pass.value }); toast("Adresse reliée"); rerender(); }
+        catch (x) { err.replaceChildren(errBox(x)); e.target.disabled = false; e.target.textContent = "Relier cette adresse"; }
+      } }, "Relier cette adresse")];
+  }
+  let boxCard;
+  if (!boxes.length) {
+    boxCard = h("div", { class: "card" }, h("h3", {}, "✉️ Relier ma boîte mail"),
+      h("p", { class: "small muted", style: "margin:0 0 8px" }, "MemoDoc relève votre boîte et range tout seul les mails que vous choisissez ci-dessous (quittance, factures…). Les autres mails ne sont ni lus ni gardés, et vos mails restent dans votre boîte. Vous pourrez ensuite ajouter d'autres adresses."),
+      ...addForm());
   } else {
-    const status = h("div", { class: "small muted" }, mb.error ? h("span", { class: "tag warn" }, mb.error) : (mb.last_check ? `Dernière relève : ${frDate(mb.last_check.slice(0, 10))} à ${mb.last_check.slice(11, 16)}` : "Pas encore relevée"));
-    boxCard = h("div", { class: "card" }, h("h3", {}, "✉️ Ma boîte mail"),
-      h("div", { class: "set" }, h("b", {}, mb.address), h("span", { class: "tag ok" }, "Reliée")), status,
-      h("p", { class: "small muted" }, "MemoDoc la relève toutes les 10 minutes environ."),
+    const more = h("div");
+    boxCard = h("div", { class: "card" }, h("h3", {}, boxes.length > 1 ? "✉️ Mes boîtes mail" : "✉️ Ma boîte mail"),
+      ...boxes.map((mb) => h("div", { style: "padding:8px 0;border-bottom:1px solid #eef2ef" },
+        h("div", { class: "set" }, h("b", {}, mb.address),
+          h("button", { class: "chip", onclick: async () => { if (await ask(`Déconnecter ${mb.address} ? Les documents déjà rangés restent dans MemoDoc.`)) { await api.del(`/api/mailbox/${mb.id}`); rerender(); } } }, "Déconnecter")),
+        h("div", { class: "small muted" }, mb.error ? h("span", { class: "tag warn" }, mb.error) : (mb.last_check ? `Dernière relève : ${frDate(mb.last_check.slice(0, 10))} à ${mb.last_check.slice(11, 16)}` : "Pas encore relevée")))),
+      h("p", { class: "small muted" }, "MemoDoc les relève toutes les 10 minutes environ."),
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         h("button", { class: "btn sec", onclick: async (e) => {
           e.target.disabled = true; e.target.textContent = "Relève…";
@@ -1565,7 +1596,8 @@ export async function viewAutos() {
           try { const r = await api.post("/api/mailbox/history", {}); toast(r.filed ? `${r.filed} ancien${r.filed > 1 ? "s" : ""} document${r.filed > 1 ? "s" : ""} rangé${r.filed > 1 ? "s" : ""}` : "Aucun ancien document trouvé"); rerender(); }
           catch (x) { toast(x.message); e.target.disabled = false; e.target.textContent = "Récupérer les anciens (2 ans)"; }
         } }, "Récupérer les anciens (2 ans)"),
-        h("button", { class: "btn ghost", onclick: async () => { if (await ask("Déconnecter votre boîte mail ? Les documents déjà rangés restent dans MemoDoc.")) { await api.del("/api/mailbox"); rerender(); } } }, "Déconnecter")));
+        h("button", { class: "btn ghost", onclick: (e) => { e.target.remove(); more.replaceChildren(h("h3", { style: "margin-top:14px" }, "Ajouter une adresse"), ...addForm()); } }, "+ Ajouter une autre adresse")),
+      more);
   }
 
   const ruleCard = (r) => h("div", { class: `card auto ${r.active ? "" : "off"}` },
@@ -1715,7 +1747,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796287846")).default;
+  const qrcode = (await import("./qrcode.js?v=1796293742")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

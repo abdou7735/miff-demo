@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796287846";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796287846";
-import { makeSeedPages, SEED } from "./seed.js?v=1796287846";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796293742";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796293742";
+import { makeSeedPages, SEED } from "./seed.js?v=1796293742";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -736,10 +736,17 @@ export async function handle(method, url, body) {
     if (body.password !== user.password) fail(400, "Mot de passe incorrect.");
     return new Blob([JSON.stringify({ app: "MemoDoc", demo: true, date: new Date().toISOString(), people: db.members.length })], { type: "application/zip" });
   }
-  // ---------------------------------------------------------- Automatisations (boîte mail simulée)
+  // ---------------------------------------------------------- Automatisations (boîtes mail simulées)
+  // Ancienne démo : une seule boîte par personne ; maintenant une liste.
+  function demoBoxes(u) {
+    db.mailboxes ||= {}; let v = db.mailboxes[u.id];
+    if (v && !Array.isArray(v)) v = [{ id: 1, ...v }];
+    return (db.mailboxes[u.id] = v || []);
+  }
   if (path === "/api/autos" && method === "GET") {
     db.autos ||= []; db.mailboxes ||= {};
-    return { mailbox: db.mailboxes[user.id] || null, rules: db.autos.filter((r) => r.user_id === user.id).map(autoPublic) };
+    const list = demoBoxes(user);
+    return { mailbox: list[0] || null, mailboxes: list, rules: db.autos.filter((r) => r.user_id === user.id).map(autoPublic) };
   }
   if (path === "/api/autos" && method === "POST") { db.autos ||= []; autoCheck(body); const r = { id: nextId("autos"), user_id: user.id, last_doc_at: "", ...autoClean(body) }; db.autos.push(r); save(); return autoPublic(r); }
   if (R(/^\/api\/autos\/(\d+)$/)) {
@@ -751,12 +758,15 @@ export async function handle(method, url, body) {
     const a = String(body.address || "").trim().toLowerCase();
     if (!/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(a)) fail(400, "Adresse mail invalide");
     if (!body.password) fail(400, "Écrivez le mot de passe d'application.");
-    db.mailboxes ||= {}; db.mailboxes[user.id] = { address: a, host: "démo", last_check: "", error: "" }; save(); return db.mailboxes[user.id];
+    const list = demoBoxes(user); let mb = list.find((x) => x.address === a);
+    if (!mb) { mb = { id: Date.now(), address: a, host: "démo", last_check: "", error: "" }; list.push(mb); }
+    db.mailboxes[user.id] = list; save(); return mb;
   }
   if (path === "/api/mailbox" && method === "DELETE") { db.mailboxes ||= {}; delete db.mailboxes[user.id]; save(); return { ok: true }; }
+  if (method === "DELETE" && R(/^\/api\/mailbox\/(\d+)$/)) { db.mailboxes[user.id] = demoBoxes(user).filter((x) => x.id !== Number(m[1])); save(); return { ok: true }; }
   if ((path === "/api/mailbox/check" || path === "/api/mailbox/history") && method === "POST") {
     // Démo : pour chaque automatisation, on fait comme si le mail du mois venait d'arriver.
-    const mb = (db.mailboxes ||= {})[user.id]; if (!mb) fail(400, "Reliez d'abord votre boîte mail.");
+    const boxes = demoBoxes(user); const mb = boxes[0]; if (!mb) fail(400, "Reliez d'abord votre boîte mail.");
     const month = new Date().toISOString().slice(0, 7); let filed = 0;
     for (const r of (db.autos || []).filter((x) => x.user_id === user.id && x.active)) {
       if (r.last_doc_at.startsWith(month)) continue;
@@ -771,8 +781,8 @@ export async function handle(method, url, body) {
       notify(user.member_id, "auto", `Reçu par mail et rangé dans ${par ? par.name + " › " : ""}${fo?.name || ""} : « ${title} » (automatisation « ${r.name} »)`, `#/document/${d.id}`);
       filed++;
     }
-    mb.last_check = new Date().toISOString().slice(0, 19); save();
-    return { filed, mailbox: mb };
+    boxes.forEach((b) => { b.last_check = new Date().toISOString().slice(0, 19); }); save();
+    return { filed, mailbox: mb, mailboxes: boxes };
   }
   if (path === "/api/whatsapp") return { enabled: false, demo: true, bot_number: "", my_number: user.whatsapp || "" };
   if (path === "/api/whatsapp/me" && method === "PUT") { user.whatsapp = String(body.number || "").replace(/\D/g, ""); save(); return { my_number: user.whatsapp }; }
