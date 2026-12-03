@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796293742";
-import { openScanner } from "./scanner.js?v=1796293742";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796293742";
-import { drawTree, familyView } from "./tree.js?v=1796293742";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796293742";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796293742";
+import { api } from "./api.js?v=1796299419";
+import { openScanner } from "./scanner.js?v=1796299419";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796299419";
+import { drawTree, familyView } from "./tree.js?v=1796299419";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796299419";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796299419";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -635,6 +635,31 @@ function docRow(d) {
     h("span", {}, h("b", {}, d.title), h("span", { class: "m" }, [d.folder_name, meta].filter(Boolean).join(" · ")), h("br"), visBadge(d), " ", expiryBadge(d)));
 }
 
+// Créer un dossier (dans une catégorie, ou une nouvelle catégorie). Renvoie le dossier créé, ou null.
+function folderSheet(folders, parentId = null) {
+  return new Promise((done) => {
+    const name = h("input", { class: "field", placeholder: "ex. Assurance habitation", maxlength: 60 });
+    const cat = h("select", { class: "field" }, folders.map((t) => h("option", { value: t.id, selected: t.id === parentId }, t.name)),
+      h("option", { value: "" }, "➕ Nouvelle catégorie (même nom que le dossier)"));
+    const err = h("div");
+    let finished = false;
+    const close = sheet(h("h2", {}, "Nouveau dossier"),
+      h("label", { class: "lbl" }, "Nom du dossier"), name,
+      h("label", { class: "lbl" }, "Dans la catégorie"), cat,
+      h("p", { class: "small muted" }, "Le dossier est visible par toute la famille ; chaque document garde sa propre visibilité."),
+      err,
+      h("button", { class: "btn", onclick: async (e) => {
+        e.target.disabled = true;
+        try {
+          const r = await api.post("/api/folders", { name: name.value, parent_id: cat.value ? Number(cat.value) : null });
+          finished = true; close(); toast("Dossier créé"); done(r);
+        } catch (x) { err.replaceChildren(errBox(x)); e.target.disabled = false; }
+      } }, "Créer le dossier"),
+      h("button", { class: "btn ghost", onclick: () => { close(); if (!finished) done(null); } }, "Annuler"));
+    setTimeout(() => name.focus(), 50);
+  });
+}
+
 export async function viewDocuments() {
   if (!state.groups) state.groups = await api.get("/api/groups").catch(() => null);
   const box = h("div");
@@ -658,6 +683,7 @@ export async function viewDocuments() {
     if (state.docTab === "dossiers") {
       box.replaceChildren(h("div", { class: "card" }, data.folders.map((f, i) =>
         h("a", { class: "frow", href: `#/dossier/${f.id}` }, folderIcon(i), h("span", {}, h("b", {}, f.name), h("small", {}, f.children.map((c) => c.name).join(", "))), h("em", {}, f.count)))),
+        h("button", { class: "btn sec", style: "margin-top:10px", onclick: async () => { const r = await folderSheet(data.folders); if (r) location.hash = `#/dossier/${r.id}`; } }, "＋ Nouveau dossier"),
         h("div", { class: "hint" }, "Les documents sont rangés automatiquement. Vous ne voyez que ceux qui vous sont partagés. Choisissez une génération pour ne voir que ses documents."));
     } else {
       const docs = await api.get(`/api/documents?scope=${state.docTab}&${gq}`);
@@ -701,6 +727,16 @@ export async function viewFolder(id, scope = "") {
     h("div", { class: "crumb" }, h("a", { href: "#/documents" }, scope === "mine" ? "Mes documents" : scope === "shared" ? "Partagés avec moi" : "Documents"), "›", sub ? [h("a", { href: `#/dossier/${top.id}` }, top.name), "›", h("span", {}, sub.name)] : h("span", {}, top.name)),
     h("h2", { class: "foldertitle" }, (sub || top).name, h("small", {}, ` ${docs.filter((d) => !d.locked).length} document${docs.filter((d) => !d.locked).length > 1 ? "s" : ""}`)),
     !sub ? h("div", { class: "card" }, top.children.map((c, i) => h("a", { class: "frow", href: `#/dossier/${c.id}` }, folderIcon(i + 2), h("span", {}, h("b", {}, c.name)), h("em", {}, c.count)))) : null,
+    !sub ? h("button", { class: "btn sec", onclick: async () => { const r = await folderSheet(data.folders, top.id); if (r) location.hash = `#/dossier/${r.id}`; } }, `＋ Nouveau dossier dans ${top.name}`) : null,
+    sub && sub.can_edit ? h("div", { class: "row", style: "gap:8px;margin:4px 0 10px" },
+      h("button", { class: "chip", onclick: async () => {
+        const v = prompt("Nouveau nom du dossier", sub.name); if (!v || v.trim() === sub.name) return;
+        try { await api.patch(`/api/folders/${sub.id}`, { name: v }); toast("Dossier renommé"); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (x) { toast(x.message); }
+      } }, "✏️ Renommer"),
+      h("button", { class: "chip", onclick: async () => {
+        if (!(await ask(`Supprimer le dossier « ${sub.name} » ? Il doit être vide.`))) return;
+        try { await api.del(`/api/folders/${sub.id}`); toast("Dossier supprimé"); location.hash = "#/documents"; } catch (x) { toast(x.message); }
+      } }, "🗑 Supprimer")) : null,
     !sub && docs.length ? h("h2", {}, "Tous les documents") : null,
     chips, list,
   ];
@@ -776,7 +812,13 @@ export function viewAdd() {
     }
     try {
       const r = await api.form("/api/uploads/background", fd);
-      location.hash = `#/verifier/${r.upload_id}`;
+      const n = (r.uploads || [r]).length;
+      if (n === 1) { location.hash = `#/verifier/${r.upload_id}`; return; }
+      // Plusieurs documents : chacun est lu et rangé tout seul ; on les voit dans « En attente de rangement ».
+      status.replaceChildren(h("div", { class: "card", style: "text-align:center" }, h("b", {}, `✅ ${n} documents envoyés`),
+        h("p", { class: "small muted" }, "Chacun est lu puis rangé tout seul (privé et « à vérifier »). Vous pouvez quitter la page : une notification vous prévient pour chacun.")));
+      toast(`${n} documents envoyés`);
+      setTimeout(() => { if (location.hash === "#/ajouter") window.dispatchEvent(new HashChangeEvent("hashchange")); }, 1500);
     } catch (e) { status.replaceChildren(errBox(e)); }
   }
   // Documents envoyés mais pas encore rangés (lecture en cours, ou prêts à vérifier).
@@ -794,7 +836,7 @@ export function viewAdd() {
     h("button", { class: "scanbig", onclick: () => openScanner({ onDone: (blobs) => analyze(blobs.map((b, i) => new File([b], `scan-page-${i + 1}.jpg`, { type: "image/jpeg" }))) }) },
       icon("scan"), h("span", {}, h("b", {}, "Scanner un document"), h("small", {}, "Avec l'appareil photo. Bords détectés, plusieurs pages, un seul PDF."))),
     h("button", { class: "scanbig alt", style: "margin-top:12px", onclick: () => fileIn.click() },
-      icon("upload"), h("span", {}, h("b", {}, "Importer un fichier"), h("small", {}, "PDF ou photos déjà sur le téléphone."))),
+      icon("upload"), h("span", {}, h("b", {}, "Importer un fichier"), h("small", {}, "PDF ou photos déjà sur le téléphone. Vous pouvez en choisir plusieurs : chacun devient un document."))),
     fileIn, status, waiting,
     h("div", { class: "hint" }, "Après l'envoi, MemoDoc reconnaît le document (bulletin, acte de naissance…), remplit les cases et propose le bon dossier. Vous pouvez quitter la page pendant la lecture : une notification vous prévient quand c'est prêt."),
   ];
@@ -890,8 +932,17 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
   const groups = state.groups;
   const tag = (on) => on ? h("span", { class: "tag warn" }, "À vérifier") : null;
   const title = h("input", { class: `field ${warn.title ? "warn" : ""}`, id: "d-title", value: values.title || "", required: true });
-  const folder = h("select", { class: `field ${warn.folder_id ? "warn" : ""}`, id: "d-folder" },
-    fdata.folders.map((t) => h("optgroup", { label: t.name }, t.children.map((c) => h("option", { value: c.id, selected: c.id === values.folder_id }, c.name)))));
+  const fillFolders = (sel) => folder.replaceChildren(
+    ...fdata.folders.map((t) => h("optgroup", { label: t.name }, t.children.map((c) => h("option", { value: c.id, selected: c.id === sel }, c.name)))),
+    h("option", { value: "new" }, "➕ Créer un nouveau dossier…"));
+  let lastFolder = values.folder_id;
+  const folder = h("select", { class: `field ${warn.folder_id ? "warn" : ""}`, id: "d-folder", onchange: async () => {
+    if (folder.value !== "new") { lastFolder = Number(folder.value); return; }
+    const r = await folderSheet(fdata.folders);
+    if (r) { const fresh = await api.get("/api/folders"); fdata.folders = fresh.folders; lastFolder = r.id; }
+    fillFolders(lastFolder);
+  } });
+  fillFolders(values.folder_id);
   const person = h("select", { class: `field ${warn.person_id ? "warn" : ""}`, id: "d-person" }, h("option", { value: "" }, "Personne en particulier"),
     state.members.slice().sort((a, b) => a.first_name.localeCompare(b.first_name)).map((m) => h("option", { value: m.id, selected: m.id === values.person_id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : ""))));
   // Date du document (facultative) : un jour, un mois (quittance, facture, fiche de paie) ou une année (bulletin).
@@ -1747,7 +1798,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796293742")).default;
+  const qrcode = (await import("./qrcode.js?v=1796299419")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
