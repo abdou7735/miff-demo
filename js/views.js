@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796880195";
-import { openScanner } from "./scanner.js?v=1796880195";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796880195";
-import { drawTree, familyView } from "./tree.js?v=1796880195";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796880195";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796880195";
+import { api } from "./api.js?v=1796880539";
+import { openScanner } from "./scanner.js?v=1796880539";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796880539";
+import { drawTree, familyView } from "./tree.js?v=1796880539";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796880539";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796880539";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -791,11 +791,27 @@ export async function viewDocuments() {
     }
     if (state.docTab === "dossiers") {
       box.replaceChildren(h("div", { class: "card" }, data.folders.map((f, i) =>
-        h("a", { class: "frow", href: `#/dossier/${f.id}` }, folderIcon(i), h("span", {}, h("b", {}, f.name), h("small", {}, f.children.map((c) => c.name).join(", "))), h("em", {}, f.count)))),
+        h("a", { class: "frow", href: `#/dossier/${f.id}` }, folderIcon(i), h("span", {}, h("b", {}, f.name), h("small", {}, [f.infos ? `🔢 ${f.infos} information${f.infos > 1 ? "s" : ""}` : "", f.children.filter((c) => c.name !== f.name).map((c) => c.name).join(", ")].filter(Boolean).join(" · "))), h("em", {}, f.count)))),
         h("button", { class: "btn sec", style: "margin-top:10px", onclick: async () => { const r = await folderSheet(data.folders); if (r) location.hash = `#/dossier/${r.id}`; } }, "＋ Nouveau dossier"),
         h("div", { class: "hint" }, "Les documents sont rangés automatiquement. Vous ne voyez que ceux qui vous sont partagés. Choisissez une génération pour ne voir que ses documents."));
     } else {
       const docs = await api.get(`/api/documents?scope=${state.docTab}&${gq}`);
+      // Mes dossiers à moi (créés par moi, ou avec mes informations), même sans document dedans.
+      const extraRows = [];
+      if (state.docTab === "mine") {
+        const seen = new Set(docs.map((d) => d.folder_id));
+        for (const t of data.folders) {
+          const lone = t.children.length === 1 && t.children[0].name === t.name;
+          for (const f of [t, ...(lone ? [] : t.children)]) {
+            const infos = f === t && !lone ? f.infos - t.children.reduce((a, c) => a + c.infos, 0) : f.infos;
+            if (seen.has(f.id) || (lone && seen.has(t.children[0].id)) || !(f.mine || infos > 0)) continue;
+            extraRows.push(h("a", { class: "frow", href: `#/dossier/${f.id}` }, folderIcon(extraRows.length + 4),
+              h("span", {}, h("b", {}, f.name), h("small", {}, [f === t ? "" : t.name, infos ? `${infos} information${infos > 1 ? "s" : ""}` : "vide pour l'instant"].filter(Boolean).join(" · "))),
+              h("em", {}, f.count)));
+          }
+        }
+      }
+      if (!docs.length && extraRows.length) { box.replaceChildren(h("div", { class: "card" }, extraRows)); return; }
       if (!docs.length) { box.replaceChildren(h("div", { class: "empty" }, state.docTab === "mine" ? "Vous n'avez encore ajouté aucun document." : "Personne ne vous a encore partagé de document.")); return; }
       // D'abord les dossiers (ex. « Quittances de loyer · 12 »), puis les documents dedans, du plus récent au plus ancien.
       const byFolder = new Map();
@@ -803,7 +819,7 @@ export async function viewDocuments() {
       box.replaceChildren(h("div", { class: "card" }, [...byFolder.entries()].map(([fid, ds], i) =>
         h("a", { class: "frow", href: `#/dossier/${fid}/${state.docTab}` }, folderIcon(i + 2),
           h("span", {}, h("b", {}, ds[0].folder_name), h("small", {}, [ds[0].parent_folder_name, `dernier : ${docDate(ds[0].year) || frDate(ds[0].created_at.slice(0, 10))}`].filter(Boolean).join(" · "))),
-          h("em", {}, ds.length)))));
+          h("em", {}, ds.length))), extraRows));
     }
   }
   await render();
@@ -824,7 +840,12 @@ export async function viewFolder(id, scope = "") {
   const [docs, infos] = await Promise.all([api.get(`/api/documents?folder=${id}${gq}${scope ? `&scope=${scope}` : ""}`),
     api.get(`/api/folders/${id}/infos`).catch(() => [])]);
   const here = [id];
-  const addInfo = () => infoSheet({ id: state.me.member.id }, null, here);
+  const lone = !sub && top.children.length === 1 && top.children[0].name === top.name;
+  const infoList = h("div", { hidden: true }, infos.length ? h("div", { class: "card", style: "margin-top:8px" }, infos.map((i) => infoRow(i, null, { showPerson: true })))
+    : h("p", { class: "small muted" }, "Aucune information dans ce dossier pour l'instant."),
+    h("button", { class: "btn ghost", style: "margin-top:8px", onclick: () => infoSheet({ id: state.me.member.id }, null, here) }, "＋ Ajouter une information ici"));
+  const infoBtn = h("button", { class: "card infobtn", onclick: () => { infoList.hidden = !infoList.hidden; infoBtn.classList.toggle("open", !infoList.hidden); } },
+    h("b", {}, "🔢 Informations"), h("span", { class: "muted small" }, infos.length ? `${infos.length} · numéros et contacts rangés ici` : "TFN, ABN, contacts… sans document"), h("em", {}, "›"));
   const people = [...new Set(docs.map((d) => d.person_id).filter(Boolean))];
   const list = h("div");
   const show = (pid) => {
@@ -838,7 +859,8 @@ export async function viewFolder(id, scope = "") {
   return [
     h("div", { class: "crumb" }, h("a", { href: "#/documents" }, scope === "mine" ? "Mes documents" : scope === "shared" ? "Partagés avec moi" : "Documents"), "›", sub ? [h("a", { href: `#/dossier/${top.id}` }, top.name), "›", h("span", {}, sub.name)] : h("span", {}, top.name)),
     h("h2", { class: "foldertitle" }, (sub || top).name, h("small", {}, ` ${docs.filter((d) => !d.locked).length} document${docs.filter((d) => !d.locked).length > 1 ? "s" : ""}`)),
-    !sub ? h("div", { class: "card" }, top.children.map((c, i) => h("a", { class: "frow", href: `#/dossier/${c.id}` }, folderIcon(i + 2), h("span", {}, h("b", {}, c.name)), h("em", {}, c.count)))) : null,
+    infoBtn, infoList,
+    !sub && !lone ? h("div", { class: "card" }, top.children.map((c, i) => h("a", { class: "frow", href: `#/dossier/${c.id}` }, folderIcon(i + 2), h("span", {}, h("b", {}, c.name)), h("em", {}, c.count)))) : null,
     !sub ? h("button", { class: "btn sec", onclick: async () => { const r = await folderSheet(data.folders, top.id); if (r) location.hash = `#/dossier/${r.id}`; } }, `＋ Nouveau dossier dans ${top.name}`) : null,
     sub && sub.can_edit ? h("div", { class: "row", style: "gap:8px;margin:4px 0 10px" },
       h("button", { class: "chip", onclick: async () => {
@@ -849,9 +871,7 @@ export async function viewFolder(id, scope = "") {
         if (!(await ask(`Supprimer le dossier « ${sub.name} » ? Il doit être vide.`))) return;
         try { await api.del(`/api/folders/${sub.id}`); toast("Dossier supprimé"); location.hash = "#/documents"; } catch (x) { toast(x.message); }
       } }, "🗑 Supprimer")) : null,
-    infos.length ? [h("h2", {}, "Informations"), h("div", { class: "card" }, infos.map((i) => infoRow(i, null, { showPerson: true })))] : null,
-    h("button", { class: "btn ghost", onclick: addInfo }, "＋ Ajouter une information ici"),
-    (!sub || infos.length) && docs.length ? h("h2", {}, sub ? "Fichiers" : "Tous les documents") : null,
+    docs.length ? h("h2", {}, "Documents") : null,
     chips, list,
   ];
 }
@@ -1918,7 +1938,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796880195")).default;
+  const qrcode = (await import("./qrcode.js?v=1796880539")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

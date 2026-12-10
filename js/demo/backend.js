@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796880195";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796880195";
-import { makeSeedPages, SEED } from "./seed.js?v=1796880195";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796880539";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796880539";
+import { makeSeedPages, SEED } from "./seed.js?v=1796880539";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -933,7 +933,8 @@ export async function handle(method, url, body) {
     if (q.get("person")) docs = docs.filter((d) => d.person_id === Number(q.get("person")));
     else if (q.get("generation") !== null && q.get("generation") !== "") docs = docs.filter((d) => d.person_id && gens.get(d.person_id) === Number(q.get("generation")));
     const counts = {}; for (const d of all) for (const i of new Set([d.folder_id, ...(d.extra || [])])) counts[i] = (counts[i] || 0) + 1;
-    const tops = db.folders.filter((f) => !f.parent_id).map((f) => { const ch = db.folders.filter((s) => s.parent_id === f.id).map((s) => ({ ...s, count: counts[s.id] || 0, custom: !!s.created_by, can_edit: !!s.created_by })); return { ...f, children: ch, count: (counts[f.id] || 0) + ch.reduce((a, s) => a + s.count, 0) }; });
+    const tops = db.folders.filter((f) => !f.parent_id).map((f) => { const ic = {}; for (const i of db.infos || []) if (i.user_id === user.id || i.shared) for (const x of i.folder_ids || []) ic[x] = (ic[x] || 0) + 1;
+    const ch = db.folders.filter((s) => s.parent_id === f.id).map((s) => ({ ...s, count: counts[s.id] || 0, custom: !!s.created_by, can_edit: !!s.created_by, mine: s.created_by === user.id, infos: ic[s.id] || 0 })); return { ...f, custom: !!f.created_by, mine: f.created_by === user.id, children: ch, count: (counts[f.id] || 0) + ch.reduce((a, s) => a + s.count, 0), infos: (ic[f.id] || 0) + ch.reduce((a, s) => a + s.infos, 0) }; });
     const my = gens.get(user.member_id) || 0;
     return { folders: tops, generations: [...new Set(gens.values())].sort((a, b) => a - b).map((g) => ({ value: g, label: genLabel(g, my) })), my_generation: my,
       mine_count: docs.filter((d) => d.owner_user_id === user.id).length, shared_count: docs.filter((d) => d.owner_user_id !== user.id).length };
