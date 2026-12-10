@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796865102";
-import { openScanner } from "./scanner.js?v=1796865102";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796865102";
-import { drawTree, familyView } from "./tree.js?v=1796865102";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796865102";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796865102";
+import { api } from "./api.js?v=1796879548";
+import { openScanner } from "./scanner.js?v=1796879548";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796879548";
+import { drawTree, familyView } from "./tree.js?v=1796879548";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796879548";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796879548";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -462,77 +462,101 @@ export async function viewPerson(id) {
   ];
 }
 
-// « Mes informations » : numéros et renseignements gardés dans la fiche, sans document (TFN, ABN, contacts…).
-const INFO_CATS = [
-  ["identite", "🪪", "Identité et papiers", ["Numéro de passeport", "Permis de conduire", "Carte d'identité", "Numéro de visa"]],
-  ["impots", "🧾", "Impôts et administration", ["TFN", "ABN", "myGov", "Numéro fiscal", "Sécurité sociale"]],
-  ["banque", "🏦", "Banque et argent", ["BSB", "Numéro de compte", "IBAN", "Superannuation"]],
-  ["sante", "🩺", "Santé", ["Medicare", "Mutuelle", "Groupe sanguin", "Médecin"]],
-  ["contacts", "📇", "Contacts", []],
-  ["autre", "📌", "Autre", []],
-];
-const catOf = (c) => INFO_CATS.find((x) => x[0] === c) || INFO_CATS[INFO_CATS.length - 1];
+// « Mes informations » : numéros et renseignements gardés sans document (TFN, ABN, contacts…),
+// rangés dans un ou plusieurs dossiers choisis par la personne.
+const INFO_SUGG = ["TFN", "ABN", "Medicare", "Numéro de passeport", "Permis de conduire", "BSB", "Numéro de compte", "IBAN", "myGov", "Mutuelle"];
+
+function infoRow(i, p, { showPerson = false } = {}) {
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast("Copié"); } catch { toast("Appuyez longuement sur la valeur pour la copier"); } };
+  const mask = (v) => (v.length <= 4 ? "••••" : "•".repeat(Math.min(10, v.length - 4)) + v.slice(-4));
+  const contact = i.category === "contacts";
+  const tel = contact && /^[+\d][\d\s().-]{5,}$/.test(i.value);
+  const val = h("code", { class: "keyval" }, contact ? i.value : mask(i.value));
+  let shown = contact;
+  const eye = contact ? null : h("button", { class: "chip", onclick: () => { shown = !shown; val.textContent = shown ? i.value : mask(i.value); eye.textContent = shown ? "Cacher" : "Voir"; } }, "Voir");
+  const where = [showPerson && i.person_name, ...(i.folders || []).map((f) => `📁 ${f.name}`)].filter(Boolean).join(" · ");
+  return h("div", { class: "inforow" },
+    h("div", { class: "set" }, h("b", {}, contact ? `📇 ${i.label}` : i.label), h("span", { class: "privtag" }, i.shared ? "👪 famille" : "🔒 privé")),
+    where ? h("p", { class: "small muted", style: "margin:2px 0 0" }, where) : null,
+    i.note ? h("p", { class: "small muted", style: "margin:2px 0 6px" }, i.note) : null,
+    val,
+    h("div", { class: "wrapchips", style: "margin-top:8px" }, eye,
+      tel ? h("a", { class: "chip", href: `tel:${i.value.replace(/[^\d+]/g, "")}` }, "Appeler") : null,
+      h("button", { class: "chip", onclick: () => copy(i.value) }, "Copier"),
+      i.mine ? h("button", { class: "chip", onclick: () => infoSheet(p || { id: i.member_id }, i) }, "Modifier") : null,
+      i.mine ? h("button", { class: "chip", onclick: async () => { if (await ask(`Supprimer « ${i.label} » ?`)) { await api.del(`/api/infos/${i.id}`); toast("Information supprimée"); rerender(); } } }, "Supprimer") : null));
+}
 
 async function infosPart(p, isMe) {
   const r = await api.get(`/api/members/${p.id}/infos`);
   if (!r.infos.length && !r.can_add) return null;
-  const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast("Copié"); } catch { toast("Appuyez longuement sur la valeur pour la copier"); } };
-  const mask = (v) => (v.length <= 4 ? "••••" : "•".repeat(Math.min(10, v.length - 4)) + v.slice(-4));
-  const row = (i) => {
-    const contact = i.category === "contacts";
-    const tel = contact && /^[+\d][\d\s().-]{5,}$/.test(i.value);
-    const val = h("code", { class: "keyval" }, contact ? i.value : mask(i.value));
-    let shown = contact;
-    const eye = contact ? null : h("button", { class: "chip", onclick: () => { shown = !shown; val.textContent = shown ? i.value : mask(i.value); eye.textContent = shown ? "Cacher" : "Voir"; } }, "Voir");
-    return h("div", { class: "inforow" },
-      h("div", { class: "set" }, h("b", {}, i.label), h("span", { class: "privtag" }, i.shared ? "👪 famille" : "🔒 privé")),
-      i.note ? h("p", { class: "small muted", style: "margin:2px 0 6px" }, i.note) : null,
-      val,
-      h("div", { class: "wrapchips", style: "margin-top:8px" }, eye,
-        tel ? h("a", { class: "chip", href: `tel:${i.value.replace(/[^\d+]/g, "")}` }, "Appeler") : null,
-        h("button", { class: "chip", onclick: () => copy(i.value) }, "Copier"),
-        i.mine ? h("button", { class: "chip", onclick: () => infoSheet(p, i) }, "Modifier") : null,
-        i.mine ? h("button", { class: "chip", onclick: async () => { if (await ask(`Supprimer « ${i.label} » ?`)) { await api.del(`/api/infos/${i.id}`); toast("Information supprimée"); rerender(); } } }, "Supprimer") : null));
-  };
-  const groups = INFO_CATS.map(([c, ic, name]) => [ic, name, r.infos.filter((i) => catOf(i.category)[0] === c)]).filter((g) => g[2].length);
   return [
     h("h2", {}, isMe ? "Mes informations" : `Informations de ${p.first_name}`),
-    r.infos.length ? null : h("p", { class: "small muted", style: "margin:0" },
-      "Gardez ici vos numéros importants sans avoir besoin d'un document : TFN, ABN, Medicare, passeport, contacts… Ils restent privés et sont gardés chiffrés."),
-    ...groups.map(([ic, name, list]) => h("div", { class: "card" }, h("h3", { style: "margin:0 0 8px" }, `${ic} ${name}`), list.map(row))),
+    r.infos.length ? h("div", { class: "card" }, r.infos.map((i) => infoRow(i, p)))
+      : h("p", { class: "small muted", style: "margin:0" },
+        "Gardez ici vos numéros importants sans avoir besoin d'un document : TFN, ABN, Medicare, passeport, contacts… Rangez-les dans vos dossiers. Ils restent privés et sont gardés chiffrés."),
     r.can_add ? h("button", { class: "btn ghost", onclick: () => infoSheet(p, null) }, "＋ Ajouter une information") : null,
   ];
 }
 
-function infoSheet(p, i) {
-  const cat = h("select", { class: "field" }, INFO_CATS.map(([c, ic, name]) => h("option", { value: c, selected: (i?.category || "impots") === c }, `${ic} ${name}`)));
-  const label = h("input", { class: "field", required: true, maxlength: 80, placeholder: "ex. TFN", value: i?.label || "" });
-  const value = h("input", { class: "field", required: true, maxlength: 5000, placeholder: "Le numéro ou l'information", autocomplete: "off", autocapitalize: "off", spellcheck: false, value: i?.value || "" });
+// Choisir un ou plusieurs dossiers (avec la possibilité d'en créer un). Renvoie { el, ids() }.
+async function folderPicker(selected = [], { exclude = () => null } = {}) {
+  let tops = (await api.get("/api/folders")).folders;
+  const chosen = [...selected];
+  const box = h("div");
+  const nameOf = (id) => { for (const t of tops) for (const c of t.children) if (c.id === id) return c.name === t.name ? c.name : `${t.name} › ${c.name}`; return "?"; };
+  const render = () => {
+    const ex = exclude();
+    const sel = h("select", { class: "field", onchange: async () => {
+      if (sel.value === "new") {
+        const r = await folderSheet(tops);
+        if (r) { tops = (await api.get("/api/folders")).folders; if (!chosen.includes(r.id)) chosen.push(r.id); }
+      } else if (sel.value) chosen.push(Number(sel.value));
+      render();
+    } }, h("option", { value: "" }, chosen.length ? "＋ Ajouter un autre dossier…" : "＋ Choisir un dossier…"),
+      tops.map((t) => h("optgroup", { label: t.name }, t.children.filter((c) => !chosen.includes(c.id) && c.id !== ex).map((c) => h("option", { value: c.id }, c.name)))),
+      h("option", { value: "new" }, "➕ Créer un nouveau dossier…"));
+    box.replaceChildren(
+      chosen.length ? h("div", { class: "wrapchips", style: "margin-bottom:8px" }, chosen.filter((id) => id !== ex).map((id) =>
+        h("button", { type: "button", class: "chip on", title: "Retirer", onclick: () => { chosen.splice(chosen.indexOf(id), 1); render(); } }, `📁 ${nameOf(id)} ✕`))) : null,
+      sel);
+  };
+  render();
+  return { el: box, ids: () => chosen.filter((id) => id !== exclude()), refresh: render };
+}
+
+async function infoSheet(p, i, preset = []) {
+  let contact = i?.category === "contacts";
+  const label = h("input", { class: "field", required: true, maxlength: 80, value: i?.label || "" });
+  const value = h("input", { class: "field", required: true, maxlength: 5000, autocomplete: "off", autocapitalize: "off", spellcheck: false, value: i?.value || "" });
   const note = h("input", { class: "field", maxlength: 500, placeholder: "ex. donné par l'ATO en 2024", value: i?.note || "" });
   const shared = h("input", { type: "checkbox", checked: !!i?.shared });
+  const picker = await folderPicker(i ? i.folders.map((f) => f.id) : preset);
+  const kind = h("div", { class: "wrapchips" });
   const sugg = h("div", { class: "wrapchips" });
-  const lblName = h("label", { class: "lbl" }, "Nom");
-  const lblVal = h("label", { class: "lbl" }, "Numéro ou information");
+  const lblName = h("label", { class: "lbl" });
+  const lblVal = h("label", { class: "lbl" });
   const refresh = () => {
-    const c = catOf(cat.value);
-    const contact = c[0] === "contacts";
+    kind.replaceChildren(...[[false, "🔢 Numéro ou info"], [true, "📇 Contact"]].map(([c, l]) =>
+      h("button", { type: "button", class: `chip ${contact === c ? "on" : ""}`, onclick: () => { contact = c; refresh(); } }, l)));
     lblName.textContent = contact ? "Nom du contact" : "Nom";
     lblVal.textContent = contact ? "Numéro de téléphone ou e-mail" : "Numéro ou information";
-    label.placeholder = contact ? "ex. Comptable, Dr Martin" : (c[3][0] ? `ex. ${c[3][0]}` : "ex. Code du portail");
+    label.placeholder = contact ? "ex. Comptable, Dr Martin" : "ex. TFN";
+    value.placeholder = contact ? "ex. +61 400 000 000" : "Le numéro ou l'information";
     value.inputMode = contact ? "tel" : "text";
-    sugg.replaceChildren(...c[3].map((t) => h("button", { type: "button", class: "chip", onclick: () => { label.value = t; value.focus(); } }, t)));
+    sugg.replaceChildren(...(contact ? [] : INFO_SUGG).map((t) => h("button", { type: "button", class: "chip", onclick: () => { label.value = t; value.focus(); } }, t)));
   };
-  cat.onchange = refresh; refresh();
+  refresh();
   const close = sheet(h("form", { onsubmit: async (e) => {
     e.preventDefault();
-    const body = { category: cat.value, label: label.value, value: value.value, note: note.value, shared: shared.checked };
+    const body = { category: contact ? "contacts" : "autre", label: label.value, value: value.value, note: note.value, shared: shared.checked, folder_ids: picker.ids() };
     try {
       if (i) await api.put(`/api/infos/${i.id}`, body); else await api.post(`/api/members/${p.id}/infos`, body);
       close(); toast("Information enregistrée"); rerender();
     } catch (err) { toast(err.message); }
   } }, h("h2", {}, i ? "Modifier l'information" : "Nouvelle information"),
-    h("label", { class: "lbl" }, "Catégorie"), cat,
-    lblName, label, sugg, lblVal, value,
+    kind, lblName, label, sugg, lblVal, value,
+    h("label", { class: "lbl" }, "Dans quels dossiers ? ", h("small", { class: "muted" }, "(un ou plusieurs)")), picker.el,
     h("label", { class: "lbl" }, "Note (facultatif)"), note,
     h("div", { class: "set", style: "margin-top:12px" }, h("span", {}, "Visible par la famille"), h("label", { class: "switch" }, shared, h("span", {}))),
     h("p", { class: "small muted", style: "margin:4px 0 12px" }, "Sinon, vous seul la voyez. Elle est gardée chiffrée."),
@@ -790,7 +814,10 @@ export async function viewFolder(id, scope = "") {
   const top = data.folders.find((f) => f.id === id) || data.folders.find((f) => f.children.some((c) => c.id === id));
   if (!top) return errBox("Dossier introuvable");
   const sub = top.id === id ? null : top.children.find((c) => c.id === id);
-  const docs = await api.get(`/api/documents?folder=${id}${gq}${scope ? `&scope=${scope}` : ""}`);
+  const [docs, infos] = await Promise.all([api.get(`/api/documents?folder=${id}${gq}${scope ? `&scope=${scope}` : ""}`),
+    api.get(`/api/folders/${id}/infos`).catch(() => [])]);
+  const here = sub ? [sub.id] : top.children.length === 1 ? [top.children[0].id] : [];
+  const addInfo = () => infoSheet({ id: state.me.member.id }, null, here);
   const people = [...new Set(docs.map((d) => d.person_id).filter(Boolean))];
   const list = h("div");
   const show = (pid) => {
@@ -815,7 +842,9 @@ export async function viewFolder(id, scope = "") {
         if (!(await ask(`Supprimer le dossier « ${sub.name} » ? Il doit être vide.`))) return;
         try { await api.del(`/api/folders/${sub.id}`); toast("Dossier supprimé"); location.hash = "#/documents"; } catch (x) { toast(x.message); }
       } }, "🗑 Supprimer")) : null,
-    !sub && docs.length ? h("h2", {}, "Tous les documents") : null,
+    infos.length ? [h("h2", {}, "Informations"), h("div", { class: "card" }, infos.map((i) => infoRow(i, null, { showPerson: true })))] : null,
+    h("button", { class: "btn ghost", onclick: addInfo }, "＋ Ajouter une information ici"),
+    (!sub || infos.length) && docs.length ? h("h2", {}, sub ? "Fichiers" : "Tous les documents") : null,
     chips, list,
   ];
 }
@@ -830,6 +859,7 @@ export async function viewDocument(id) {
   const info = [
     ["Date", docDate(d.year) || "—"],
     ["Dossier", [d.parent_folder_name, d.folder_name].filter(Boolean).join(" › ")],
+    d.extra_folders?.length ? ["Aussi dans", d.extra_folders.map((f) => f.name).join(", ")] : null,
     d.person_name ? ["Concerne", d.person_name] : null,
     ["Type", d.doc_type_label],
     ["Pages", String(d.pages)],
@@ -998,7 +1028,7 @@ export async function viewEditDoc(id) {
   await loadMembers();
   return docForm({
     header: null, preview: null,
-    values: { title: d.title, folder_id: d.folder_id, person_id: d.person_id, year: d.year, fields: d.fields, visibility: d.visibility, targets: d.targets, hidden: d.hidden },
+    values: { title: d.title, folder_id: d.folder_id, extra_folder_ids: (d.extra_folders || []).map((f) => f.id), person_id: d.person_id, year: d.year, fields: d.fields, visibility: d.visibility, targets: d.targets, hidden: d.hidden },
     warn: {}, submitLabel: "Enregistrer",
     onSubmit: async (body) => { await api.patch(`/api/documents/${id}`, body); toast("Modifications enregistrées"); location.hash = `#/document/${id}`; },
   });
@@ -1021,6 +1051,8 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     fillFolders(lastFolder);
   } });
   fillFolders(values.folder_id);
+  const extra = await folderPicker(values.extra_folder_ids || [], { exclude: () => Number(folder.value) || null });
+  folder.addEventListener("change", () => extra.refresh());
   const person = h("select", { class: `field ${warn.person_id ? "warn" : ""}`, id: "d-person" }, h("option", { value: "" }, "Personne en particulier"),
     state.members.slice().sort((a, b) => a.first_name.localeCompare(b.first_name)).map((m) => h("option", { value: m.id, selected: m.id === values.person_id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : ""))));
   // Date du document (facultative) : un jour, un mois (quittance, facture, fiche de paie) ou une année (bulletin).
@@ -1092,7 +1124,7 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     if (expIn && expIn.value) { const [y, mo, d] = expIn.value.split("-"); fields.expiration = { label: "Date d'expiration", value: `${d}/${mo}/${y}` }; }
     btn.disabled = true;
     try {
-      await onSubmit({ title: title.value, folder_id: Number(folder.value), person_id: Number(person.value) || null, year: year.value, fields, visibility: vis, targets: [...targets], hidden: vis !== "family" && hidden });
+      await onSubmit({ title: title.value, folder_id: Number(folder.value), person_id: Number(person.value) || null, year: year.value, fields, visibility: vis, targets: [...targets], hidden: vis !== "family" && hidden, extra_folder_ids: extra.ids() });
     } catch (x) { err.replaceChildren(errBox(x)); btn.disabled = false; }
   } },
     header,
@@ -1100,6 +1132,7 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     fieldsBox.length ? [h("div", { class: "lbl", style: "margin-top:18px" }, "Informations lues sur le document"), h("div", { class: "card", style: "margin-top:0" }, fieldsBox)] : null,
     h("label", { class: "lbl", for: "d-title" }, "Titre", tag(warn.title)), title,
     h("label", { class: "lbl", for: "d-folder" }, "Dossier", tag(warn.folder_id)), folder,
+    h("label", { class: "lbl" }, "Aussi dans d'autres dossiers ", h("small", { class: "muted" }, "(facultatif)")), extra.el,
     h("label", { class: "lbl", for: "d-person" }, "Ce document concerne", tag(warn.person_id)), person,
     h("label", { class: "lbl", for: "d-year" }, "Date du document ", h("small", { class: "muted" }, "(facultatif : pour le retrouver plus vite)")),
     h("div", { class: "wrapchips", style: "margin-bottom:6px" }, dateBox), dIn,
@@ -1876,7 +1909,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796865102")).default;
+  const qrcode = (await import("./qrcode.js?v=1796879548")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

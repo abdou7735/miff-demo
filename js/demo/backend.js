@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796865102";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796865102";
-import { makeSeedPages, SEED } from "./seed.js?v=1796865102";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796879548";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796879548";
+import { makeSeedPages, SEED } from "./seed.js?v=1796879548";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -280,6 +280,8 @@ function expiresOn(d) {
   const m = (d.fields?.expiration?.value || "").match(/(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})/);
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
 }
+const leafIds = (ids) => [...new Set((ids || []).map(Number))].filter((i) => db.folders.some((f) => f.id === i && f.parent_id)).slice(0, 20);
+const inFolder = (d, folder) => { const set = new Set([folder, ...db.folders.filter((f) => f.parent_id === folder).map((f) => f.id)]); return [d.folder_id, ...(d.extra || [])].some((i) => set.has(i)); };
 function docPublic(d, user) {
   const f = db.folders.find((x) => x.id === d.folder_id) || {};
   const parent = db.folders.find((x) => x.id === f.parent_id);
@@ -287,7 +289,8 @@ function docPublic(d, user) {
   const owner = db.users.find((u) => u.id === d.owner_user_id);
   const om = db.members.find((x) => x.id === owner?.member_id);
   return { ...d, ocr_text: undefined, doc_type_label: TYPE_LABELS[d.doc_type] || "Document", folder_name: f.name || "", parent_folder_name: parent?.name || "",
-    person_name: p ? `${p.first_name} ${p.last_name}`.trim() : "", mine: d.owner_user_id === user.id, owner_name: om?.first_name || "", expires_on: expiresOn(d) };
+    person_name: p ? `${p.first_name} ${p.last_name}`.trim() : "", mine: d.owner_user_id === user.id, owner_name: om?.first_name || "", expires_on: expiresOn(d),
+    extra_folders: (d.extra || []).map((i) => db.folders.find((f) => f.id === i)).filter(Boolean).map((f) => ({ id: f.id, name: f.name })) };
 }
 
 function lockedPublic(d, user) {
@@ -832,15 +835,23 @@ export async function handle(method, url, body) {
       save(); return { photo: x.photo };
     }
   }
+  if (R(/^\/api\/folders\/(\d+)\/infos$/)) {
+    const fid = Number(m[1]); const set = new Set([fid, ...db.folders.filter((f) => f.parent_id === fid).map((f) => f.id)]);
+    return (db.infos || []).filter((i) => (i.user_id === user.id || i.shared) && (i.folder_ids || []).some((x) => set.has(x)))
+      .sort((a, b) => a.label.localeCompare(b.label)).map((i) => { const x = db.members.find((y) => y.id === i.member_id);
+        return { id: i.id, member_id: i.member_id, category: i.category, label: i.label, value: i.value, note: i.note, shared: !!i.shared, mine: i.user_id === user.id, updated_at: i.updated_at,
+          folders: (i.folder_ids || []).map((y) => db.folders.find((f) => f.id === y)).filter(Boolean).map((f) => ({ id: f.id, name: f.name })),
+          person_name: x ? `${x.first_name} ${x.last_name}`.trim() : "" }; });
+  }
   if (R(/^\/api\/members\/(\d+)\/infos$/) || R(/^\/api\/infos\/(\d+)$/)) {
     db.infos ||= [];
-    const out = (i) => ({ id: i.id, member_id: i.member_id, category: i.category, label: i.label, value: i.value, note: i.note, shared: !!i.shared, mine: i.user_id === user.id, updated_at: i.updated_at });
+    const out = (i) => ({ folders: (i.folder_ids || []).map((y) => db.folders.find((f) => f.id === y)).filter(Boolean).map((f) => ({ id: f.id, name: f.name })), id: i.id, member_id: i.member_id, category: i.category, label: i.label, value: i.value, note: i.note, shared: !!i.shared, mine: i.user_id === user.id, updated_at: i.updated_at });
     const CATS = ["identite", "impots", "banque", "sante", "contacts", "autre"];
     const clean = () => {
       const label = String(body?.label || "").trim(), value = String(body?.value || "").trim();
       if (!label || !value) fail(422, "Donnez un nom et une valeur.");
       return { category: CATS.includes(body?.category) ? body.category : "autre", label: label.slice(0, 80), value: value.slice(0, 5000),
-        note: String(body?.note || "").trim().slice(0, 500), shared: !!body?.shared, updated_at: nowS() };
+        note: String(body?.note || "").trim().slice(0, 500), shared: !!body?.shared, folder_ids: leafIds(body?.folder_ids), updated_at: nowS() };
     };
     if (path.startsWith("/api/members/")) {
       const id = Number(m[1]); const x = db.members.find((y) => y.id === id); if (!x) fail(404, "Personne introuvable");
@@ -907,6 +918,8 @@ export async function handle(method, url, body) {
     const ids = [f.id, ...db.folders.filter((x) => x.parent_id === f.id).map((x) => x.id)];
     if (db.docs.some((d) => ids.includes(d.folder_id))) fail(400, "Ce dossier contient des documents : déplacez-les d'abord.");
     db.folders = db.folders.filter((x) => !ids.includes(x.id));
+    for (const d of db.docs) if (d.extra) d.extra = d.extra.filter((i) => !ids.includes(i));
+    for (const i of db.infos || []) if (i.folder_ids) i.folder_ids = i.folder_ids.filter((x) => !ids.includes(x));
     const p = db.folders.find((x) => x.id === f.parent_id);
     if (p && p.created_by && !db.folders.some((x) => x.parent_id === p.id)) db.folders = db.folders.filter((x) => x !== p);
     save(); return { ok: true };
@@ -919,7 +932,7 @@ export async function handle(method, url, body) {
     else if (q.get("generation") !== null && q.get("generation") !== "") all = all.filter((d) => d.person_id && gens.get(d.person_id) === Number(q.get("generation")));
     if (q.get("person")) docs = docs.filter((d) => d.person_id === Number(q.get("person")));
     else if (q.get("generation") !== null && q.get("generation") !== "") docs = docs.filter((d) => d.person_id && gens.get(d.person_id) === Number(q.get("generation")));
-    const counts = {}; for (const d of all) counts[d.folder_id] = (counts[d.folder_id] || 0) + 1;
+    const counts = {}; for (const d of all) for (const i of new Set([d.folder_id, ...(d.extra || [])])) counts[i] = (counts[i] || 0) + 1;
     const tops = db.folders.filter((f) => !f.parent_id).map((f) => { const ch = db.folders.filter((s) => s.parent_id === f.id).map((s) => ({ ...s, count: counts[s.id] || 0, custom: !!s.created_by, can_edit: !!s.created_by })); return { ...f, children: ch, count: ch.reduce((a, s) => a + s.count, 0) }; });
     const my = gens.get(user.member_id) || 0;
     return { folders: tops, generations: [...new Set(gens.values())].sort((a, b) => a - b).map((g) => ({ value: g, label: genLabel(g, my) })), my_generation: my,
@@ -928,7 +941,7 @@ export async function handle(method, url, body) {
   if (path === "/api/documents" && method === "GET") {
     let docs = visible();
     const folder = Number(q.get("folder"));
-    if (folder) { const subs = db.folders.filter((f) => f.parent_id === folder).map((f) => f.id); docs = docs.filter((d) => d.folder_id === folder || subs.includes(d.folder_id)); }
+    if (folder) docs = docs.filter((d) => inFolder(d, folder));
     if (q.get("person")) docs = docs.filter((d) => d.person_id === Number(q.get("person")));
     if (q.get("scope") === "mine") docs = docs.filter((d) => d.owner_user_id === user.id);
     if (q.get("scope") === "shared") docs = docs.filter((d) => d.owner_user_id !== user.id);
@@ -937,7 +950,7 @@ export async function handle(method, url, body) {
     let out = docs.map((d) => docPublic(d, user));
     if ((folder || q.get("person")) && !q.get("scope") && !(q.get("q") || "").trim()) {
       let lk = lockedDocs();
-      if (folder) { const subs = db.folders.filter((f) => f.parent_id === folder).map((f) => f.id); lk = lk.filter((d) => d.folder_id === folder || subs.includes(d.folder_id)); }
+      if (folder) lk = lk.filter((d) => inFolder(d, folder));
       if (q.get("person")) lk = lk.filter((d) => d.person_id === Number(q.get("person")));
       if (q.get("generation") !== null && q.get("generation") !== "" && !q.get("person")) { const gens = tree.generations(); lk = lk.filter((d) => d.person_id && gens.get(d.person_id) === Number(q.get("generation"))); }
       out = out.concat(lk.map((d) => lockedPublic(d, user)));
@@ -974,6 +987,8 @@ export async function handle(method, url, body) {
     if (method === "PATCH") {
       const d = getDoc(id, true);
       for (const k of ["title", "folder_id", "year"]) if (body[k] != null) d[k] = body[k];
+      if (body.extra_folder_ids) d.extra = leafIds(body.extra_folder_ids);
+      if (d.extra) d.extra = d.extra.filter((i) => i !== d.folder_id);
       if ("person_id" in body) d.person_id = body.person_id;
       if (body.fields) d.fields = cleanFields(body.fields);
       if (body.visibility) { d.visibility = ["private", "family", "custom"].includes(body.visibility) ? body.visibility : "private"; d.targets = d.visibility === "custom" ? cleanTargets(body.targets) : []; }
@@ -990,7 +1005,8 @@ export async function handle(method, url, body) {
     if (up.mime === "application/pdf") await putFile(`doc-${id}-pdf`, await getFile(`up-${body.upload_id}-pdf`));
     db.docs.push({ id, owner_user_id: user.id, person_id: body.person_id, folder_id: body.folder_id, title: (body.title || "Document").slice(0, 150), doc_type: body.doc_type || "",
       fields: cleanFields(body.fields), year: body.year || "", mime: up.mime, pages: up.pages, size: up.size, ocr_text: up.text, visibility: vis,
-      targets: vis === "custom" ? cleanTargets(body.targets) : [], hidden: !!body.hidden && vis !== "family", created_at: new Date().toISOString().slice(0, 19).replace("T", " ") });
+      targets: vis === "custom" ? cleanTargets(body.targets) : [], hidden: !!body.hidden && vis !== "family",
+      extra: leafIds(body.extra_folder_ids).filter((i) => i !== body.folder_id), created_at: new Date().toISOString().slice(0, 19).replace("T", " ") });
     delete db.uploads[body.upload_id]; save(); return { id };
   }
 
