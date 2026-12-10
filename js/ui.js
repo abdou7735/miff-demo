@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1796879894";
+import { api, DEMO, media } from "./api.js?v=1796879956";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
