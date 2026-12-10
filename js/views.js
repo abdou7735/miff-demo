@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796879956";
-import { openScanner } from "./scanner.js?v=1796879956";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796879956";
-import { drawTree, familyView } from "./tree.js?v=1796879956";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796879956";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796879956";
+import { api } from "./api.js?v=1796880195";
+import { openScanner } from "./scanner.js?v=1796880195";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796880195";
+import { drawTree, familyView } from "./tree.js?v=1796880195";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796880195";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796880195";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -504,7 +504,10 @@ async function folderPicker(selected = [], { exclude = () => null } = {}) {
   let tops = (await api.get("/api/folders")).folders;
   const chosen = [...selected];
   const box = h("div");
-  const nameOf = (id) => { for (const t of tops) for (const c of t.children) if (c.id === id) return c.name === t.name ? c.name : `${t.name} › ${c.name}`; return "?"; };
+  // Seulement les grands dossiers (Identité, Logement…) et les sous-dossiers créés par la famille.
+  const nameOf = (id) => { for (const t of tops) { if (t.id === id) return t.name; for (const c of t.children) if (c.id === id) return c.name === t.name ? c.name : `${t.name} › ${c.name}`; } return "?"; };
+  const options = () => tops.flatMap((t) => [{ id: t.id, label: t.name },
+    ...t.children.filter((c) => c.custom && c.name !== t.name).map((c) => ({ id: c.id, label: `      ↳ ${c.name}` }))]);
   const render = () => {
     const ex = exclude();
     const sel = h("select", { class: "field", onchange: async () => {
@@ -514,7 +517,7 @@ async function folderPicker(selected = [], { exclude = () => null } = {}) {
       } else if (sel.value) chosen.push(Number(sel.value));
       render();
     } }, h("option", { value: "" }, chosen.length ? "＋ Ajouter un autre dossier…" : "＋ Choisir un dossier…"),
-      tops.map((t) => h("optgroup", { label: t.name }, t.children.filter((c) => !chosen.includes(c.id) && c.id !== ex).map((c) => h("option", { value: c.id }, c.name)))),
+      options().filter((o) => !chosen.includes(o.id) && o.id !== ex).map((o) => h("option", { value: o.id }, o.label)),
       h("option", { value: "new" }, "➕ Créer un nouveau dossier…"));
     box.replaceChildren(
       chosen.length ? h("div", { class: "wrapchips", style: "margin-bottom:8px" }, chosen.filter((id) => id !== ex).map((id) =>
@@ -820,7 +823,7 @@ export async function viewFolder(id, scope = "") {
   const sub = top.id === id ? null : top.children.find((c) => c.id === id);
   const [docs, infos] = await Promise.all([api.get(`/api/documents?folder=${id}${gq}${scope ? `&scope=${scope}` : ""}`),
     api.get(`/api/folders/${id}/infos`).catch(() => [])]);
-  const here = sub ? [sub.id] : top.children.length === 1 ? [top.children[0].id] : [];
+  const here = [id];
   const addInfo = () => infoSheet({ id: state.me.member.id }, null, here);
   const people = [...new Set(docs.map((d) => d.person_id).filter(Boolean))];
   const list = h("div");
@@ -1915,7 +1918,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796879956")).default;
+  const qrcode = (await import("./qrcode.js?v=1796880195")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
