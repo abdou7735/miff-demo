@@ -518,14 +518,18 @@ async function folderPicker(selected = [], { exclude = () => null } = {}) {
       h("option", { value: "new" }, "➕ Créer un nouveau dossier…"));
     box.replaceChildren(
       chosen.length ? h("div", { class: "wrapchips", style: "margin-bottom:8px" }, chosen.filter((id) => id !== ex).map((id) =>
-        h("button", { type: "button", class: "chip on", title: "Retirer", onclick: () => { chosen.splice(chosen.indexOf(id), 1); render(); } }, `📁 ${nameOf(id)} ✕`))) : null,
+        h("button", { type: "button", class: "chip on", title: "Retirer", onclick: () => { chosen.splice(chosen.indexOf(id), 1); render(); } }, `📁 ${nameOf(id)} ✕`))) : "",
       sel);
   };
   render();
   return { el: box, ids: () => chosen.filter((id) => id !== exclude()), refresh: render };
 }
 
-async function infoSheet(p, i, preset = []) {
+async function infoSheet(p, i, preset = [], { choosePerson = false } = {}) {
+  if (choosePerson) await loadMembers();
+  const who = choosePerson ? h("select", { class: "field" }, state.members.filter((m) => !m.deceased).sort((a, b) =>
+    (b.id === state.me.member.id) - (a.id === state.me.member.id) || a.first_name.localeCompare(b.first_name))
+    .map((m) => h("option", { value: m.id, selected: m.id === p.id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : "")))) : null;
   let contact = i?.category === "contacts";
   const label = h("input", { class: "field", required: true, maxlength: 80, value: i?.label || "" });
   const value = h("input", { class: "field", required: true, maxlength: 5000, autocomplete: "off", autocapitalize: "off", spellcheck: false, value: i?.value || "" });
@@ -551,11 +555,11 @@ async function infoSheet(p, i, preset = []) {
     e.preventDefault();
     const body = { category: contact ? "contacts" : "autre", label: label.value, value: value.value, note: note.value, shared: shared.checked, folder_ids: picker.ids() };
     try {
-      if (i) await api.put(`/api/infos/${i.id}`, body); else await api.post(`/api/members/${p.id}/infos`, body);
+      if (i) await api.put(`/api/infos/${i.id}`, body); else await api.post(`/api/members/${who ? who.value : p.id}/infos`, body);
       close(); toast("Information enregistrée"); rerender();
     } catch (err) { toast(err.message); }
   } }, h("h2", {}, i ? "Modifier l'information" : "Nouvelle information"),
-    kind, lblName, label, sugg, lblVal, value,
+    kind, who ? [h("label", { class: "lbl" }, "Dans la fiche de"), who] : null, lblName, label, sugg, lblVal, value,
     h("label", { class: "lbl" }, "Dans quels dossiers ? ", h("small", { class: "muted" }, "(un ou plusieurs)")), picker.el,
     h("label", { class: "lbl" }, "Note (facultatif)"), note,
     h("div", { class: "set", style: "margin-top:12px" }, h("span", {}, "Visible par la famille"), h("label", { class: "switch" }, shared, h("span", {}))),
@@ -945,6 +949,8 @@ export function viewAdd() {
       icon("scan"), h("span", {}, h("b", {}, "Scanner un document"), h("small", {}, "Avec l'appareil photo. Bords détectés, plusieurs pages, un seul PDF."))),
     h("button", { class: "scanbig alt", style: "margin-top:12px", onclick: () => fileIn.click() },
       icon("upload"), h("span", {}, h("b", {}, "Importer un fichier"), h("small", {}, "PDF ou photos déjà sur le téléphone. Vous pouvez en choisir plusieurs : chacun devient un document."))),
+    h("button", { class: "scanbig alt", style: "margin-top:12px", onclick: () => infoSheet({ id: state.me.member.id }, null, [], { choosePerson: true }) },
+      icon("edit"), h("span", {}, h("b", {}, "Entrer une information"), h("small", {}, "Sans document : TFN, ABN, Medicare, un contact… Rangée dans votre fiche et dans les dossiers de votre choix."))),
     fileIn, status, waiting,
     h("div", { class: "hint" }, "Après l'envoi, MemoDoc reconnaît le document (bulletin, acte de naissance…), remplit les cases et propose le bon dossier. Vous pouvez quitter la page pendant la lecture : une notification vous prévient quand c'est prêt."),
   ];
