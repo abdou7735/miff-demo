@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1796879548";
-import { openScanner } from "./scanner.js?v=1796879548";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796879548";
-import { drawTree, familyView } from "./tree.js?v=1796879548";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796879548";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796879548";
+import { api } from "./api.js?v=1796879894";
+import { openScanner } from "./scanner.js?v=1796879894";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1796879894";
+import { drawTree, familyView } from "./tree.js?v=1796879894";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1796879894";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1796879894";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1253,7 +1253,7 @@ export async function viewSettings() {
     lazy(lockCard()),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
-    me.is_admin ? h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "👪 Ajouter ma famille"),
+    me.is_admin ? h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "👪 Ajouter un membre à la famille"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Ajout rapide (avec comptes provisoires), fiche complète, ou lien à envoyer."))
       : h("a", { class: "card autolink", href: "#/ajouter-famille" }, h("h3", { style: "margin:0" }, "💍 Ajouter mon conjoint ou mes enfants"),
         h("p", { class: "small muted", style: "margin:4px 0 0" }, "Votre mari, votre femme, vos enfants : ils apparaissent tout de suite dans l'arbre.")),
@@ -1909,7 +1909,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1796879548")).default;
+  const qrcode = (await import("./qrcode.js?v=1796879894")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -1993,9 +1993,10 @@ async function joinCodeCard() {
   const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { toast("Appuyez longuement sur le lien pour le copier"); } };
   return h("div", { class: "card" }, title, how,
     h("a", { class: "joinlink", href: link, onclick: (e) => { e.preventDefault(); copy(link, "Lien copié"); } }, link),
-    navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer le lien") : null,
-    h("a", { class: navigator.share ? "btn sec" : "btn", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"),
-    h("button", { class: "btn sec", onclick: () => copy(link, "Lien copié") }, "Copier le lien"),
+    h("div", { class: "btnrow" },
+      navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer le lien") : null,
+      h("a", { class: navigator.share ? "btn sec" : "btn", href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: "_blank", rel: "noopener" }, "Envoyer par WhatsApp"),
+      h("button", { class: "btn sec", onclick: () => copy(link, "Lien copié") }, "Copier le lien")),
     h("details", { style: "margin-top:8px" }, h("summary", { class: "small" }, "QR code et code famille"),
       await qrBox(link, "QR code pour rejoindre la famille"),
       h("p", { class: "small muted" }, "Code famille, à taper dans l'appli : ", h("b", {}, c.code))),

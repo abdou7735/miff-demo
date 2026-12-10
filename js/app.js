@@ -1,9 +1,9 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796879548";
-import { errBox, h, icon, initials } from "./ui.js?v=1796879548";
-import * as V from "./views.js?v=1796879548";
-import { lockAtStart } from "./lock.js?v=1796879548";
-import { checkShared } from "./share.js?v=1796879548";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1796879894";
+import { errBox, h, icon, initials } from "./ui.js?v=1796879894";
+import * as V from "./views.js?v=1796879894";
+import { lockAtStart } from "./lock.js?v=1796879894";
+import { checkShared } from "./share.js?v=1796879894";
 
 const app = document.getElementById("app");
 
@@ -27,7 +27,7 @@ const ROUTES = [
   [/^#\/visibilite$/, "Visibilité par défaut", "reglages", () => V.viewVisibility(), "#/reglages"],
   [/^#\/cles$/, "Mes clés", "reglages", () => V.viewKeys(), "#/reglages"],
   [/^#\/automatisations$/, "Automatisations", "reglages", () => V.viewAutos(), "#/reglages"],
-  [/^#\/ajouter-famille$/, "Ajouter ma famille", "reglages", () => V.viewAddFamily(), "#/arbre"],
+  [/^#\/ajouter-famille$/, "Ajouter un membre à la famille", "reglages", () => V.viewAddFamily(), "#/arbre"],
   [/^#\/comptes$/, "Comptes et mots de passe", "reglages", () => V.viewAccountsProvider(), "#/reglages"],
   [/^#\/demenager$/, "Déménager MemoDoc", "reglages", () => V.viewMove(), "#/reglages"],
   [/^#\/chat$/, "Discussions", "chat", () => V.viewChats()],
