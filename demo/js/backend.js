@@ -280,7 +280,7 @@ function expiresOn(d) {
   const m = (d.fields?.expiration?.value || "").match(/(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})/);
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
 }
-const leafIds = (ids) => [...new Set((ids || []).map(Number))].filter((i) => db.folders.some((f) => f.id === i && f.parent_id)).slice(0, 20);
+const leafIds = (ids) => [...new Set((ids || []).map(Number))].filter((i) => db.folders.some((f) => f.id === i)).slice(0, 20);
 const inFolder = (d, folder) => { const set = new Set([folder, ...db.folders.filter((f) => f.parent_id === folder).map((f) => f.id)]); return [d.folder_id, ...(d.extra || [])].some((i) => set.has(i)); };
 function docPublic(d, user) {
   const f = db.folders.find((x) => x.id === d.folder_id) || {};
@@ -933,7 +933,7 @@ export async function handle(method, url, body) {
     if (q.get("person")) docs = docs.filter((d) => d.person_id === Number(q.get("person")));
     else if (q.get("generation") !== null && q.get("generation") !== "") docs = docs.filter((d) => d.person_id && gens.get(d.person_id) === Number(q.get("generation")));
     const counts = {}; for (const d of all) for (const i of new Set([d.folder_id, ...(d.extra || [])])) counts[i] = (counts[i] || 0) + 1;
-    const tops = db.folders.filter((f) => !f.parent_id).map((f) => { const ch = db.folders.filter((s) => s.parent_id === f.id).map((s) => ({ ...s, count: counts[s.id] || 0, custom: !!s.created_by, can_edit: !!s.created_by })); return { ...f, children: ch, count: ch.reduce((a, s) => a + s.count, 0) }; });
+    const tops = db.folders.filter((f) => !f.parent_id).map((f) => { const ch = db.folders.filter((s) => s.parent_id === f.id).map((s) => ({ ...s, count: counts[s.id] || 0, custom: !!s.created_by, can_edit: !!s.created_by })); return { ...f, children: ch, count: (counts[f.id] || 0) + ch.reduce((a, s) => a + s.count, 0) }; });
     const my = gens.get(user.member_id) || 0;
     return { folders: tops, generations: [...new Set(gens.values())].sort((a, b) => a - b).map((g) => ({ value: g, label: genLabel(g, my) })), my_generation: my,
       mine_count: docs.filter((d) => d.owner_user_id === user.id).length, shared_count: docs.filter((d) => d.owner_user_id !== user.id).length };
