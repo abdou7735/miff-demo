@@ -712,6 +712,31 @@ export async function handle(method, url, body) {
     else fail(400, "Lien de parenté inconnu.");
     save(); return { ok: true, member_id: p.id, first_name: p.first_name, accepted: false };
   }
+  if (R(/^\/api\/members\/(\d+)\/place$/) && method === "POST") {
+    if (!user.is_admin) fail(403, "Réservé aux chefs de famille.");
+    const id = Number(m[1]), toId = Number(body.to);
+    const x = db.members.find((y) => y.id === id), to = db.members.find((y) => y.id === toId);
+    if (!x || !to || id === toId) fail(400, "Choisissez une autre personne.");
+    const col = x.sex === "F" ? "mother_id" : "father_id";
+    if (body.relation === "parent") {
+      if (!["M", "F"].includes(x.sex)) fail(400, `Indiquez d'abord si ${x.first_name} est un homme ou une femme.`);
+      if (to[col] && to[col] !== id) fail(400, `${to.first_name} a déjà un${col === "mother_id" ? "e mère" : " père"} dans l'arbre.`);
+    }
+    for (const y of db.members) { if (y.father_id === id) y.father_id = null; if (y.mother_id === id) y.mother_id = null; }
+    x.father_id = null; x.mother_id = null;
+    db.unions = db.unions.filter((u) => u.a_id !== id && u.b_id !== id);
+    if (body.relation === "spouse") db.unions.push({ id: nextId("unions"), a_id: toId, b_id: id });
+    else if (body.relation === "sibling") { x.father_id = to.father_id; x.mother_id = to.mother_id; }
+    else if (body.relation === "child") {
+      const sp = db.unions.filter((u) => u.a_id === toId || u.b_id === toId).map((u) => (u.a_id === toId ? u.b_id : u.a_id));
+      const other = sp.length === 1 ? sp[0] : null;
+      if (to.sex === "F") { x.mother_id = toId; x.father_id = other; } else { x.father_id = toId; x.mother_id = other; }
+    } else if (body.relation === "parent") {
+      to[col] = id; const other = to[col === "mother_id" ? "father_id" : "mother_id"];
+      if (other) db.unions.push({ id: nextId("unions"), a_id: other, b_id: id });
+    }
+    save(); return { ok: true };
+  }
   if (R(/^\/api\/family\/(\d+)\/account$/) && method === "POST") {
     if (!user.is_admin) fail(403, "Réservé au chef de famille.");
     const nm = db.members.find((x) => x.id === Number(m[1]));

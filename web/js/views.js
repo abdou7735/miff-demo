@@ -443,6 +443,7 @@ export async function viewPerson(id) {
       ["✏️", "Modifier les informations", () => editPerson(p)],
       ["📷", "Changer la photo", () => photoSheet(p)],
       ["👁", isMe ? "Ce que la famille voit" : "Infos visibles par la famille", () => privacySheet(p, isMe)],
+      admin ? ["🌳", "Changer sa place dans l'arbre", () => placeSheet(p)] : null,
     ])) : null,
     accountItems.length ? tile("⋯", "Plus", () => menu(p.first_name, accountItems)) : null)];
   return [
@@ -570,6 +571,39 @@ async function infoSheet(p, i, preset = [], { choosePerson = false } = {}) {
     h("button", { class: "btn", type: "submit" }, "Enregistrer")));
 }
 
+// Corriger la place d'une personne dans l'arbre (ex. ajoutée comme mère alors que c'est l'épouse).
+function placeSheet(p) {
+  const F = p.sex === "F";
+  const rels = [["spouse", F ? "Épouse de" : p.sex === "M" ? "Époux de" : "Conjoint(e) de"], ["child", F ? "Fille de" : p.sex === "M" ? "Fils de" : "Enfant de"],
+    ["parent", F ? "Mère de" : "Père de"], ["sibling", F ? "Sœur de" : p.sex === "M" ? "Frère de" : "Frère ou sœur de"]];
+  let rel = "spouse";
+  const relBox = h("div", { class: "wrapchips" });
+  const renderRel = () => relBox.replaceChildren(...rels.map(([k, l]) => h("button", { type: "button", class: `chip ${rel === k ? "on" : ""}`, onclick: () => { rel = k; renderRel(); } }, l)));
+  renderRel();
+  const who = h("select", { class: "field" }, state.members.filter((m) => m.id !== p.id).sort((a, b) =>
+    (b.id === state.me.member.id) - (a.id === state.me.member.id) || a.first_name.localeCompare(b.first_name))
+    .map((m) => h("option", { value: m.id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : ""))));
+  const names = (ids) => ids.map((i) => M(i)?.first_name).filter(Boolean).join(", ");
+  const lost = [
+    p.parents.length ? `${F ? "fille" : "enfant"} de ${names(p.parents)}` : "",
+    p.spouses.length ? `${F ? "conjointe" : "conjoint"} de ${names(p.spouses)}` : "",
+    p.children.length ? `${F ? "mère" : "parent"} de ${names(p.children)}` : "",
+  ].filter(Boolean);
+  const err = h("div");
+  const close = sheet(h("h2", {}, `Place de ${p.first_name} dans l'arbre`),
+    lost.length ? h("div", { class: "hint" }, `Aujourd'hui, ${p.first_name} est ${lost.join(" ; ")}. Ces liens seront retirés et remplacés par le nouveau.`) : null,
+    h("label", { class: "lbl" }, `${p.first_name} est`), relBox,
+    who, err,
+    h("button", { class: "btn", onclick: async (e) => {
+      e.target.disabled = true;
+      try {
+        await api.post(`/api/members/${p.id}/place`, { relation: rel, to: Number(who.value) });
+        close(); await loadMembers(); toast("Arbre corrigé"); window.dispatchEvent(new HashChangeEvent("hashchange"));
+      } catch (x) { err.replaceChildren(errBox(x)); e.target.disabled = false; }
+    } }, "Enregistrer"),
+    h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
+}
+
 const INFO_LABELS = [["birth_date", "Date de naissance"], ["birth_place", "Lieu de naissance"], ["city", "Ville"], ["job", "Métier"],
   ["phone", "Téléphone"], ["email", "E-mail"], ["notes", "Notes, souvenirs"]];
 
@@ -636,7 +670,21 @@ function editPerson(p, preset = {}) {
       parent_of: preset.parent_of, spouse_of: preset.spouse_of, sibling_of: preset.sibling_of,
     };
     try {
-      if (isNew) { const r = await api.post("/api/members", body); close(); toast("Personne ajoutée"); location.hash = `#/personne/${r.id}`; }
+      if (isNew) {
+        const r = await api.post("/api/members", body); close();
+        location.hash = `#/personne/${r.id}`;
+        if (f.account && f.account.checked && !body.child && !body.deceased) {
+          // Le compte est créé tout de suite : identifiant, mot de passe provisoire et code de sécurité.
+          try {
+            const a = await api.post(`/api/family/${r.id}/account`, {});
+            const text = `Bienvenue sur MemoDoc ! Adresse : ${location.origin}/ · Identifiant : ${a.username} · Mot de passe provisoire : ${a.password}. Je te donne le code de sécurité à part.`;
+            const btn = navigator.share ? h("button", { class: "chip", onclick: () => navigator.share({ title: "MemoDoc", text }).catch(() => {}) }, "Envoyer")
+              : h("button", { class: "chip", onclick: async () => { await navigator.clipboard?.writeText(text); toast("Copié"); } }, "Copier");
+            await new Promise((ok) => setTimeout(ok, 700));  // la fiche s'affiche d'abord, puis la fenêtre du compte
+            sheet(h("div", {}, h("h2", {}, `Le compte de ${body.first_name}`), h("p", { class: "small muted" }, "Envoyez-lui son identifiant et son mot de passe. Il les changera à sa première connexion."), accountBox(a, btn)));
+          } catch (x) { toast(x.message); }
+        } else toast("Personne ajoutée");
+      }
       else { await api.patch(`/api/members/${p.id}`, body); close(); toast("Fiche enregistrée"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
     } catch (x) { err.replaceChildren(errBox(x)); }
   } },
@@ -653,6 +701,8 @@ function editPerson(p, preset = {}) {
       "Enfant, trop jeune pour un compte ", h("small", { class: "muted" }, "(fiche et papiers gérés par votre génération et celle de vos parents)")),
     h("label", { class: "lbl" }, (f.deceased = h("input", { type: "checkbox", checked: !!p.deceased })), "Décédé(e)"),
     field("death_date", "Date de décès", { type: "date" }),
+    isNew && state.me.is_admin ? h("label", { class: "lbl" }, (f.account = h("input", { type: "checkbox", checked: true })),
+      "Lui créer son compte maintenant ", h("small", { class: "muted" }, "(identifiant et mot de passe, sauf pour un enfant ou une personne décédée)")) : null,
     h("label", { class: "lbl", for: "e-notes" }, "Notes, souvenirs"), (f.notes = h("textarea", { class: "field", id: "e-notes" }, p.notes || "")),
     err, h("button", { class: "btn", type: "submit" }, "Enregistrer"), h("button", { class: "btn ghost", type: "button", onclick: () => close() }, "Annuler")));
 }
