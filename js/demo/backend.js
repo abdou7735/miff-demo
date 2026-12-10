@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796299419";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796299419";
-import { makeSeedPages, SEED } from "./seed.js?v=1796299419";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1796865102";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1796865102";
+import { makeSeedPages, SEED } from "./seed.js?v=1796865102";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -831,6 +831,30 @@ export async function handle(method, url, body) {
       x.photo = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
       save(); return { photo: x.photo };
     }
+  }
+  if (R(/^\/api\/members\/(\d+)\/infos$/) || R(/^\/api\/infos\/(\d+)$/)) {
+    db.infos ||= [];
+    const out = (i) => ({ id: i.id, member_id: i.member_id, category: i.category, label: i.label, value: i.value, note: i.note, shared: !!i.shared, mine: i.user_id === user.id, updated_at: i.updated_at });
+    const CATS = ["identite", "impots", "banque", "sante", "contacts", "autre"];
+    const clean = () => {
+      const label = String(body?.label || "").trim(), value = String(body?.value || "").trim();
+      if (!label || !value) fail(422, "Donnez un nom et une valeur.");
+      return { category: CATS.includes(body?.category) ? body.category : "autre", label: label.slice(0, 80), value: value.slice(0, 5000),
+        note: String(body?.note || "").trim().slice(0, 500), shared: !!body?.shared, updated_at: nowS() };
+    };
+    if (path.startsWith("/api/members/")) {
+      const id = Number(m[1]); const x = db.members.find((y) => y.id === id); if (!x) fail(404, "Personne introuvable");
+      const canAdd = seesAll(user, x, tree, accs);
+      if (method === "GET") return { infos: db.infos.filter((i) => i.member_id === id && (i.user_id === user.id || i.shared)).sort((a, b) => a.label.localeCompare(b.label)).map(out), can_add: canAdd };
+      if (method === "POST") {
+        if (!canAdd) fail(403, "Vous ne pouvez pas ajouter d'informations dans cette fiche.");
+        const i = { id: nextId("infos"), member_id: id, user_id: user.id, ...clean() }; db.infos.push(i); save(); return out(i);
+      }
+    }
+    const i = db.infos.find((y) => y.id === Number(m[1]) && y.user_id === user.id);
+    if (!i) fail(404, "Information introuvable.");
+    if (method === "PUT") { Object.assign(i, clean()); save(); return out(i); }
+    if (method === "DELETE") { db.infos = db.infos.filter((y) => y !== i); save(); return { ok: true }; }
   }
   if (R(/^\/api\/members\/(\d+)$/)) {
     const id = Number(m[1]); const x = db.members.find((y) => y.id === id); if (!x) fail(404, "Personne introuvable");
