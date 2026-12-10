@@ -423,3 +423,5 @@ a.card.autolink{display:block;color:inherit;text-decoration:none;border:1px soli
 .lockscreen .logo{width:84px;height:84px;border-radius:20px}
 .lockscreen h1{margin:8px 0 0;font-size:22px}
 .lockscreen .btn{max-width:320px;width:100%;margin-top:12px}
+.inforow{padding:10px 0;border-top:1px solid var(--line)}
+.inforow:first-of-type{border-top:0;padding-top:0}

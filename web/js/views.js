@@ -451,6 +451,7 @@ export async function viewPerson(id) {
     ...actions,
     infos.length ? h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" }, infos)) : null,
     p.notes ? h("div", { class: "hint" }, p.notes, lock("notes")) : null,
+    lazy(infosPart(p, isMe)),
     !p.can_edit && p.hidden_count ? h("p", { class: "muted small" }, `🔒 ${p.first_name} garde ${p.hidden_count > 1 ? p.hidden_count + " infos" : "une info"} pour ${p.sex === "F" ? "elle" : "lui"}.`) : null,
     h("h2", {}, isMe ? "Mes documents" : `Documents de ${p.first_name}`),
     p.documents.length ? h("div", { class: "card" }, p.documents.map(docRow)) : h("div", { class: "hint" }, "Aucun document visible pour vous."),
@@ -459,6 +460,83 @@ export async function viewPerson(id) {
       rel("Parents", p.parents), rel(p.spouses.length > 1 ? "Conjoints" : "Conjoint", p.spouses), rel("Frères et sœurs", p.siblings), rel("Enfants", p.children)),
       !p.parents.length && !p.spouses.length && !p.siblings.length && !p.children.length ? h("p", { class: "muted", style: "margin:0" }, "Pas encore de liens dans l'arbre.") : null),
   ];
+}
+
+// « Mes informations » : numéros et renseignements gardés dans la fiche, sans document (TFN, ABN, contacts…).
+const INFO_CATS = [
+  ["identite", "🪪", "Identité et papiers", ["Numéro de passeport", "Permis de conduire", "Carte d'identité", "Numéro de visa"]],
+  ["impots", "🧾", "Impôts et administration", ["TFN", "ABN", "myGov", "Numéro fiscal", "Sécurité sociale"]],
+  ["banque", "🏦", "Banque et argent", ["BSB", "Numéro de compte", "IBAN", "Superannuation"]],
+  ["sante", "🩺", "Santé", ["Medicare", "Mutuelle", "Groupe sanguin", "Médecin"]],
+  ["contacts", "📇", "Contacts", []],
+  ["autre", "📌", "Autre", []],
+];
+const catOf = (c) => INFO_CATS.find((x) => x[0] === c) || INFO_CATS[INFO_CATS.length - 1];
+
+async function infosPart(p, isMe) {
+  const r = await api.get(`/api/members/${p.id}/infos`);
+  if (!r.infos.length && !r.can_add) return null;
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast("Copié"); } catch { toast("Appuyez longuement sur la valeur pour la copier"); } };
+  const mask = (v) => (v.length <= 4 ? "••••" : "•".repeat(Math.min(10, v.length - 4)) + v.slice(-4));
+  const row = (i) => {
+    const contact = i.category === "contacts";
+    const tel = contact && /^[+\d][\d\s().-]{5,}$/.test(i.value);
+    const val = h("code", { class: "keyval" }, contact ? i.value : mask(i.value));
+    let shown = contact;
+    const eye = contact ? null : h("button", { class: "chip", onclick: () => { shown = !shown; val.textContent = shown ? i.value : mask(i.value); eye.textContent = shown ? "Cacher" : "Voir"; } }, "Voir");
+    return h("div", { class: "inforow" },
+      h("div", { class: "set" }, h("b", {}, i.label), h("span", { class: "privtag" }, i.shared ? "👪 famille" : "🔒 privé")),
+      i.note ? h("p", { class: "small muted", style: "margin:2px 0 6px" }, i.note) : null,
+      val,
+      h("div", { class: "wrapchips", style: "margin-top:8px" }, eye,
+        tel ? h("a", { class: "chip", href: `tel:${i.value.replace(/[^\d+]/g, "")}` }, "Appeler") : null,
+        h("button", { class: "chip", onclick: () => copy(i.value) }, "Copier"),
+        i.mine ? h("button", { class: "chip", onclick: () => infoSheet(p, i) }, "Modifier") : null,
+        i.mine ? h("button", { class: "chip", onclick: async () => { if (await ask(`Supprimer « ${i.label} » ?`)) { await api.del(`/api/infos/${i.id}`); toast("Information supprimée"); rerender(); } } }, "Supprimer") : null));
+  };
+  const groups = INFO_CATS.map(([c, ic, name]) => [ic, name, r.infos.filter((i) => catOf(i.category)[0] === c)]).filter((g) => g[2].length);
+  return [
+    h("h2", {}, isMe ? "Mes informations" : `Informations de ${p.first_name}`),
+    r.infos.length ? null : h("p", { class: "small muted", style: "margin:0" },
+      "Gardez ici vos numéros importants sans avoir besoin d'un document : TFN, ABN, Medicare, passeport, contacts… Ils restent privés et sont gardés chiffrés."),
+    ...groups.map(([ic, name, list]) => h("div", { class: "card" }, h("h3", { style: "margin:0 0 8px" }, `${ic} ${name}`), list.map(row))),
+    r.can_add ? h("button", { class: "btn ghost", onclick: () => infoSheet(p, null) }, "＋ Ajouter une information") : null,
+  ];
+}
+
+function infoSheet(p, i) {
+  const cat = h("select", { class: "field" }, INFO_CATS.map(([c, ic, name]) => h("option", { value: c, selected: (i?.category || "impots") === c }, `${ic} ${name}`)));
+  const label = h("input", { class: "field", required: true, maxlength: 80, placeholder: "ex. TFN", value: i?.label || "" });
+  const value = h("input", { class: "field", required: true, maxlength: 5000, placeholder: "Le numéro ou l'information", autocomplete: "off", autocapitalize: "off", spellcheck: false, value: i?.value || "" });
+  const note = h("input", { class: "field", maxlength: 500, placeholder: "ex. donné par l'ATO en 2024", value: i?.note || "" });
+  const shared = h("input", { type: "checkbox", checked: !!i?.shared });
+  const sugg = h("div", { class: "wrapchips" });
+  const lblName = h("label", { class: "lbl" }, "Nom");
+  const lblVal = h("label", { class: "lbl" }, "Numéro ou information");
+  const refresh = () => {
+    const c = catOf(cat.value);
+    const contact = c[0] === "contacts";
+    lblName.textContent = contact ? "Nom du contact" : "Nom";
+    lblVal.textContent = contact ? "Numéro de téléphone ou e-mail" : "Numéro ou information";
+    label.placeholder = contact ? "ex. Comptable, Dr Martin" : (c[3][0] ? `ex. ${c[3][0]}` : "ex. Code du portail");
+    value.inputMode = contact ? "tel" : "text";
+    sugg.replaceChildren(...c[3].map((t) => h("button", { type: "button", class: "chip", onclick: () => { label.value = t; value.focus(); } }, t)));
+  };
+  cat.onchange = refresh; refresh();
+  const close = sheet(h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    const body = { category: cat.value, label: label.value, value: value.value, note: note.value, shared: shared.checked };
+    try {
+      if (i) await api.put(`/api/infos/${i.id}`, body); else await api.post(`/api/members/${p.id}/infos`, body);
+      close(); toast("Information enregistrée"); rerender();
+    } catch (err) { toast(err.message); }
+  } }, h("h2", {}, i ? "Modifier l'information" : "Nouvelle information"),
+    h("label", { class: "lbl" }, "Catégorie"), cat,
+    lblName, label, sugg, lblVal, value,
+    h("label", { class: "lbl" }, "Note (facultatif)"), note,
+    h("div", { class: "set", style: "margin-top:12px" }, h("span", {}, "Visible par la famille"), h("label", { class: "switch" }, shared, h("span", {}))),
+    h("p", { class: "small muted", style: "margin:4px 0 12px" }, "Sinon, vous seul la voyez. Elle est gardée chiffrée."),
+    h("button", { class: "btn", type: "submit" }, "Enregistrer")));
 }
 
 const INFO_LABELS = [["birth_date", "Date de naissance"], ["birth_place", "Lieu de naissance"], ["city", "Ville"], ["job", "Métier"],
