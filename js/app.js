@@ -1,9 +1,9 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797117164";
-import { errBox, h, icon, initials } from "./ui.js?v=1797117164";
-import * as V from "./views.js?v=1797117164";
-import { lockAtStart } from "./lock.js?v=1797117164";
-import { checkShared } from "./share.js?v=1797117164";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797117428";
+import { errBox, h, icon, initials } from "./ui.js?v=1797117428";
+import * as V from "./views.js?v=1797117428";
+import { lockAtStart } from "./lock.js?v=1797117428";
+import { checkShared } from "./share.js?v=1797117428";
 
 const app = document.getElementById("app");
 
@@ -105,7 +105,7 @@ async function route() {
   } catch (e) {
     clearTimeout(spin);
     if (id !== renderId) return;
-    if (!cached) main.replaceChildren(errBox(e));
+    if (!cached) main.replaceChildren(errBox(e), h("button", { class: "btn ghost", style: "margin-top:12px", onclick: () => route() }, "Réessayer"));
   }
   if (!hash.startsWith("#/chat/")) window.scrollTo(0, 0);
   document.body.classList.toggle("inchat", hash.startsWith("#/chat/"));
