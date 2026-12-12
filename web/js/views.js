@@ -45,7 +45,7 @@ async function whatsappCard() {
         const fd = new FormData(); fd.append("file", f, f.name); fd.append("caption", caption.value);
         const r = await api.form("/api/whatsapp/simulate", fd);
         wait.replaceChildren(r.reply, h("div", {}, h("a", { href: "#/a-verifier" }, "Vérifier maintenant")));
-      } catch (e) { wait.textContent = "❌ " + e.message; }
+      } catch (e) { wait.replaceChildren(h("span", {}, "❌ " + e.message)); }
       file.value = ""; caption.value = "";
     };
     return h("div", { class: "card" }, head,
