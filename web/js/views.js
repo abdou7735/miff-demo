@@ -455,7 +455,7 @@ export async function viewPerson(id) {
     lazy(infosPart(p, isMe)),
     !p.can_edit && p.hidden_count ? h("p", { class: "muted small" }, `🔒 ${p.first_name} garde ${p.hidden_count > 1 ? p.hidden_count + " infos" : "une info"} pour ${p.sex === "F" ? "elle" : "lui"}.`) : null,
     h("h2", {}, isMe ? "Mes documents" : `Documents de ${p.first_name}`),
-    p.documents.length ? h("div", { class: "card" }, p.documents.map(docRow)) : h("div", { class: "hint" }, "Aucun document visible pour vous."),
+    p.documents.length ? docsByFolder(p.documents) : h("div", { class: "hint" }, "Aucun document visible pour vous."),
     h("h2", {}, "Sa famille"),
     h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" },
       rel("Parents", p.parents), rel(p.spouses.length > 1 ? "Conjoints" : "Conjoint", p.spouses), rel("Frères et sœurs", p.siblings), rel("Enfants", p.children)),
@@ -569,6 +569,21 @@ async function infoSheet(p, i, preset = [], { choosePerson = false } = {}) {
     h("div", { class: "set", style: "margin-top:12px" }, h("span", {}, "Visible par la famille"), h("label", { class: "switch" }, shared, h("span", {}))),
     h("p", { class: "small muted", style: "margin:4px 0 12px" }, "Sinon, vous seul la voyez. Elle est gardée chiffrée."),
     h("button", { class: "btn", type: "submit" }, "Enregistrer")));
+}
+
+// Documents d'une fiche rangés par dossier (Identité, Logement…) : on touche un dossier pour l'ouvrir.
+function docsByFolder(docs) {
+  const groups = new Map();
+  for (const d of docs) {
+    const k = d.parent_folder_name || d.folder_name || "Autres";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(d);
+  }
+  return h("div", { class: "card" }, [...groups.entries()].map(([name, ds], i) =>
+    h("details", { class: "fgroup" },
+      h("summary", { class: "frow" }, folderIcon(i), h("span", {}, h("b", {}, name),
+        h("small", {}, [...new Set(ds.map((d) => d.folder_name).filter((n) => n && n !== name))].join(", "))), h("em", {}, ds.length)),
+      h("div", { class: "fgroupdocs" }, ds.map(docRow)))));
 }
 
 // Corriger la place d'une personne dans l'arbre (ex. ajoutée comme mère alors que c'est l'épouse).
