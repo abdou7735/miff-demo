@@ -1351,7 +1351,7 @@ async function lockCard() {
   return h("div", { class: "card" },
     h("div", { class: "set" }, h("b", {}, "🔒 Verrouiller MemoDoc"), h("label", { class: "switch" }, box, h("span", {}))),
     h("p", { class: "small muted", style: "margin:4px 0 0" }, info.ok
-      ? `À l'ouverture de l'appli, et quand vous revenez après plus d'une minute, MemoDoc demande ${info.label} (ou le code du téléphone).`
+      ? `À l'ouverture de l'appli, et quand vous revenez après plus de 15 secondes, MemoDoc demande ${info.label} (ou le code du téléphone).`
       : "Votre téléphone n'a pas de code, d'empreinte ni de Face ID : activez-en un dans les réglages du téléphone pour pouvoir verrouiller MemoDoc."),
     info.why || localStorage.getItem("miff-lock-last") ? h("p", { class: "small muted", style: "margin:4px 0 0;opacity:.7" }, `Détail technique : ${info.why || localStorage.getItem("miff-lock-last")}`) : null,
     h("button", { class: "chip", style: "margin-top:8px", onclick: async () => { const r = await testLock(); toast(r === "ok" ? "Ça marche : MemoDoc vous le demandera à l'ouverture" : r === "none" ? "Aucun verrou trouvé sur ce téléphone" : "Pas reconnu"); rerender(); } }, "Essayer maintenant"));
