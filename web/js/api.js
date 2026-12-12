@@ -47,7 +47,16 @@ async function call0(method, url, body, isForm = false) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), isForm ? 10 * 60000 : 25000);
   opt.signal = ctl.signal;
   try { r = await fetch(url, opt); }
-  catch { throw new ApiError(0, "Impossible de joindre le serveur MemoDoc. Êtes-vous connecté au réseau ?"); }
+  catch {
+    // Sur iPhone, juste au retour dans l'appli, la première demande échoue souvent (connexion coupée pendant la pause) :
+    // on réessaie une fois, puis encore une fois un peu plus tard, avant d'afficher l'erreur.
+    for (const wait of [400, 1500]) {
+      if (ctl.signal.aborted || method !== "GET") break;
+      await new Promise((ok) => setTimeout(ok, wait));
+      try { r = await fetch(url, opt); break; } catch { /* encore raté */ }
+    }
+    if (!r) { clearTimeout(timer); throw new ApiError(0, ctl.signal.aborted ? "Le serveur MemoDoc met trop de temps à répondre. Réessayez dans un instant." : "Impossible de joindre le serveur MemoDoc. Êtes-vous connecté au réseau ?"); }
+  }
   finally { clearTimeout(timer); }
   if (r.status === 401 && !url.includes("/api/login") && !url.includes("/api/me")) {
     // Session finie : on revient proprement à l'écran de connexion.

@@ -105,7 +105,7 @@ async function route() {
   } catch (e) {
     clearTimeout(spin);
     if (id !== renderId) return;
-    if (!cached) main.replaceChildren(errBox(e));
+    if (!cached) main.replaceChildren(errBox(e), h("button", { class: "btn ghost", style: "margin-top:12px", onclick: () => route() }, "Réessayer"));
   }
   if (!hash.startsWith("#/chat/")) window.scrollTo(0, 0);
   document.body.classList.toggle("inchat", hash.startsWith("#/chat/"));
