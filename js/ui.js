@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1797117133";
+import { api, DEMO, media } from "./api.js?v=1797117164";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -88,7 +88,8 @@ export function toast(msg) {
 
 export function sheet(...content) {
   const close = () => wrap.remove();
-  const wrap = h("div", { class: "sheet", onclick: (e) => { if (e.target === wrap) close(); } }, h("div", { role: "dialog" }, ...content));
+  const x = h("button", { class: "sheetx", type: "button", "aria-label": "Fermer", onclick: () => close() }, "✕");
+  const wrap = h("div", { class: "sheet", onclick: (e) => { if (e.target === wrap) close(); } }, h("div", { role: "dialog" }, x, ...content));
   document.body.append(wrap);
   return close;
 }
