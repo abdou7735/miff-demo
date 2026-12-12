@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797063021";
-import { openScanner } from "./scanner.js?v=1797063021";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1797063021";
-import { drawTree, familyView } from "./tree.js?v=1797063021";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1797063021";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1797063021";
+import { api } from "./api.js?v=1797063406";
+import { openScanner } from "./scanner.js?v=1797063406";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1797063406";
+import { drawTree, familyView } from "./tree.js?v=1797063406";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1797063406";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1797063406";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1988,7 +1988,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797063021")).default;
+  const qrcode = (await import("./qrcode.js?v=1797063406")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
