@@ -1,11 +1,11 @@
 // Verrou de l'appli téléphone : Face ID, empreinte ou code du téléphone pour entrer.
-// Demandé à l'ouverture, et au retour dans l'appli après plus d'une minute ailleurs.
+// Demandé à l'ouverture, et au retour dans l'appli après plus de 15 secondes ailleurs.
 // Rien sur le site web : seulement dans les applis iPhone et Android.
 
 const cap = window.Capacitor;
 const IN_APP = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
 const KEY = "miff-lock";            // "off" si la personne a désactivé le verrou
-const AWAY_MS = 60 * 1000;
+const AWAY_MS = 15 * 1000;   // au-delà de 15 s hors de l'appli, on redemande Face ID
 let bio = null, overlay = null, hiddenAt = 0, busy = false;
 
 function plugin() {
@@ -87,12 +87,19 @@ export async function lockAtStart() {
   show(); await unlock();
 }
 
+// Quand on quitte l'appli puis qu'on y revient. Sur iPhone, l'appli reste souvent ouverte en arrière-plan :
+// on écoute donc les événements « pause » / « resume » de Capacitor (fiables), et aussi visibilitychange.
+function away() { if (!hiddenAt) hiddenAt = Date.now(); }
+async function back() {
+  if (!hiddenAt) return;
+  const gone = Date.now() - hiddenAt;
+  hiddenAt = 0;
+  if (!lockEnabled() || gone < AWAY_MS || busy || overlay) return;
+  if (!(await lockInfo()).ok) return;
+  show(); unlock();
+}
 if (IN_APP) {
-  document.addEventListener("visibilitychange", async () => {
-    if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
-    if (!lockEnabled() || !hiddenAt || Date.now() - hiddenAt < AWAY_MS || busy) return;
-    hiddenAt = 0;
-    if (!(await lockInfo()).ok) return;
-    show(); unlock();
-  });
+  document.addEventListener("pause", away);
+  document.addEventListener("resume", back);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" ? away() : back());
 }
