@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1797116270";
+import { api, DEMO, media } from "./api.js?v=1797116337";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -30,7 +30,7 @@ const EMO = {
   "🔢": "hash", "📇": "contact", "📥": "inbox", "⚠": "alert", "⛔": "ban", "❌": "ban", "✅": "check", "✓": "check", "✕": "x",
   "💾": "disk", "📦": "box", "⚡": "bolt", "📲": "phone", "📄": "doc", "🎂": "cake", "👶": "baby", "🎓": "grad", "🏠": "home",
   "➤": "send", "🔗": "link", "📎": "clip", "🖥": "server", "🗄": "server", "☁": "cloud", "🪪": "idcard", "🙂": "user", "👋": "user",
-  "👤": "user", "🧑": "user", "👴": "user", "🖼": "image", "⛶": "expand",
+  "👤": "user", "🧑": "user", "👴": "user", "🖼": "image", "⛶": "expand", "🕘": "clock",
 };
 function withIcons(text) {
   if (!EMOJI_RE.test(text)) return [document.createTextNode(text)];
@@ -141,6 +141,7 @@ const P = {
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   image: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01",
   expand: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
 };
 export function icon(name) {
   return s("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },

@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797116270";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797116270";
-import { makeSeedPages, SEED } from "./seed.js?v=1797116270";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797116337";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797116337";
+import { makeSeedPages, SEED } from "./seed.js?v=1797116337";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
