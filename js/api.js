@@ -20,7 +20,7 @@ export function media(url) {
 let demoBackend = null;
 
 async function callDemo(method, url, body) {
-  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1797063615");
+  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1797063767");
   try { return await demoBackend.handle(method, url, body); }
   catch (e) {
     if (e.status === 401 && !url.startsWith("/api/login") && !url.startsWith("/api/me")) location.hash = "#/connexion";
@@ -75,11 +75,30 @@ async function call0(method, url, body, isForm = false) {
   return r.blob();
 }
 
+// Réponses gardées 4 secondes : la page préparée quand le doigt se pose sur un lien sert à l'affichage, et la même demande
+// faite deux fois en même temps (préchargement + affichage) ne part qu'une fois.
+// Toute modification (envoi, changement, suppression) vide ce petit cache.
+const FRESH_MS = 4000;
+const NO_CACHE = /\/status|\/badges|\/pending|\/messages|\/api\/chats\/|\/api\/me$|\/api\/join-|\/api\/setup/;
+const gcache = new Map(), inflight = new Map();
+function cachedGet(u) {
+  if (DEMO || NO_CACHE.test(u)) return call("GET", u);
+  const c = gcache.get(u);
+  if (c && Date.now() - c.t < FRESH_MS) return Promise.resolve(c.v);
+  if (inflight.has(u)) return inflight.get(u);
+  const p = call("GET", u).then((v) => { if (!(v instanceof Blob)) gcache.set(u, { v, t: Date.now() }); return v; })
+    .finally(() => inflight.delete(u));
+  inflight.set(u, p);
+  return p;
+}
+const write = (m) => (u, b, f) => call(m, u, b, f).finally(() => gcache.clear());
 export const api = {
-  get: (u) => call("GET", u),
-  post: (u, b) => call("POST", u, b),
-  put: (u, b) => call("PUT", u, b),
-  patch: (u, b) => call("PATCH", u, b),
-  del: (u) => call("DELETE", u),
-  form: (u, fd) => call("POST", u, fd, true),
+  get: cachedGet,
+  fresh: (u) => { gcache.delete(u); return cachedGet(u); },
+  prefetch: (u) => { cachedGet(u).catch(() => {}); },
+  post: (u, b) => write("POST")(u, b),
+  put: (u, b) => write("PUT")(u, b),
+  patch: (u, b) => write("PATCH")(u, b),
+  del: (u) => write("DELETE")(u),
+  form: (u, fd) => write("POST")(u, fd, true),
 };
