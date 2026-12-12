@@ -88,7 +88,8 @@ export function toast(msg) {
 
 export function sheet(...content) {
   const close = () => wrap.remove();
-  const wrap = h("div", { class: "sheet", onclick: (e) => { if (e.target === wrap) close(); } }, h("div", { role: "dialog" }, ...content));
+  const x = h("button", { class: "sheetx", type: "button", "aria-label": "Fermer", onclick: () => close() }, "✕");
+  const wrap = h("div", { class: "sheet", onclick: (e) => { if (e.target === wrap) close(); } }, h("div", { role: "dialog" }, x, ...content));
   document.body.append(wrap);
   return close;
 }

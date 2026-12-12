@@ -145,6 +145,8 @@ textarea.field{min-height:90px;resize:vertical}
 .sheet{position:fixed;inset:0;z-index:60;background:rgba(10,20,15,.45);display:flex;align-items:flex-end;justify-content:center}
 .sheet>div{background:var(--bg);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + var(--safeB));max-height:90vh;overflow:auto}
 .sheet h2{margin-top:0}
+.sheetx{position:sticky;top:0;float:right;z-index:2;width:36px;height:36px;margin:-6px -6px 4px 8px;border-radius:50%;border:0;background:var(--surf);color:var(--ink,inherit);display:grid;place-items:center;font-size:16px;cursor:pointer}
+.sheetx svg{width:18px;height:18px}
 .set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .set:last-child{border-bottom:0}
 .set select{min-height:44px;padding:8px 34px 8px 12px;font-size:15px}
