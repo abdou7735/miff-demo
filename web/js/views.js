@@ -455,6 +455,8 @@ export async function viewPerson(id) {
     lazy(infosPart(p, isMe)),
     !p.can_edit && p.hidden_count ? h("p", { class: "muted small" }, `🔒 ${p.first_name} garde ${p.hidden_count > 1 ? p.hidden_count + " infos" : "une info"} pour ${p.sex === "F" ? "elle" : "lui"}.`) : null,
     h("h2", {}, isMe ? "Mes documents" : `Documents de ${p.first_name}`),
+    isMe ? recentPart(p.documents) : null,
+    isMe && p.documents.length ? h("h3", { style: "margin:16px 0 8px" }, "📁 Par dossier") : null,
     p.documents.length ? docsByFolder(p.documents) : h("div", { class: "hint" }, "Aucun document visible pour vous."),
     h("h2", {}, "Sa famille"),
     h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" },
@@ -569,6 +571,29 @@ async function infoSheet(p, i, preset = [], { choosePerson = false } = {}) {
     h("div", { class: "set", style: "margin-top:12px" }, h("span", {}, "Visible par la famille"), h("label", { class: "switch" }, shared, h("span", {}))),
     h("p", { class: "small muted", style: "margin:4px 0 12px" }, "Sinon, vous seul la voyez. Elle est gardée chiffrée."),
     h("button", { class: "btn", type: "submit" }, "Enregistrer")));
+}
+
+// « Récents » : documents ouverts sur cet appareil et documents ajoutés ces derniers temps.
+const SEEN_KEY = "miff-recents";
+function rememberSeen(d) {
+  try {
+    const keep = ["id", "title", "folder_name", "parent_folder_name", "person_id", "person_name", "year", "visibility", "targets", "mine", "owner_name", "created_at", "expires_on"];
+    const item = Object.fromEntries(keep.map((k) => [k, d[k]]));
+    const list = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]").filter((x) => x.d.id !== d.id);
+    list.unshift({ t: Date.now(), d: item });
+    localStorage.setItem(SEEN_KEY, JSON.stringify(list.slice(0, 20)));
+  } catch { /* stockage plein : tant pis */ }
+}
+function recentPart(docs) {
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"); } catch {}
+  const at = (iso) => new Date(String(iso).replace(" ", "T") + "Z").getTime() || 0;
+  const items = new Map();
+  for (const d of docs) if (!d.locked && d.created_at) items.set(d.id, { t: at(d.created_at), d, why: "ajouté" });
+  for (const x of seen) { const cur = items.get(x.d.id); if (!cur || x.t > cur.t) items.set(x.d.id, { t: x.t, d: cur ? cur.d : x.d, why: "ouvert" }); }
+  const list = [...items.values()].sort((a, b) => b.t - a.t).slice(0, 5);
+  if (!list.length) return null;
+  return [h("h3", { style: "margin:4px 0 8px" }, "🕘 Récents"), h("div", { class: "card" }, list.map((x) => docRow(x.d)))];
 }
 
 // Documents d'une fiche rangés par dossier (Identité, Logement…) : on touche un dossier pour l'ouvrir.
@@ -946,6 +971,7 @@ export async function viewDocument(id) {
   let d;
   try { d = await api.get(`/api/documents/${id}`); } catch (e) { return errBox(e); }
   if (d.locked) return lockedDocView(d);
+  rememberSeen(d);
   const fileUrl = `/api/documents/${id}/file`;
   const fields = Object.values(d.fields || {});
   const info = [
