@@ -14,6 +14,7 @@ export function h(tag, attrs = {}, ...kids) {
   for (const k of kids.flat(Infinity)) {
     if (k == null || k === false) continue;
     if (k instanceof Node) el.append(k);
+    else if (tag === "option" || tag === "optgroup") el.append(document.createTextNode(String(k).replace(EMOJI_RE, (m, e) => (e.startsWith("➕") ? "＋ " : ""))));
     else if (plain) el.append(document.createTextNode(String(k)));
     else el.append(...withIcons(String(k)));
   }
@@ -21,7 +22,7 @@ export function h(tag, attrs = {}, ...kids) {
 }
 
 // Les émojis du texte sont remplacés par de vraies icônes, toutes dans le même style (trait fin, couleur du texte).
-const NO_ICONS = new Set(["option", "optgroup", "textarea", "title", "code", "input", "select", "style", "script"]);
+const NO_ICONS = new Set(["text", "tspan", "option", "optgroup", "textarea", "title", "code", "input", "select", "style", "script"]);
 const EMOJI_RE = /(\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*|[✓✕➤⛶])\s?/gu;
 const EMO = {
   "🔒": "lock", "🔐": "shield", "🔑": "key", "🗝": "key", "✉": "mail", "🗑": "trash", "🌳": "tree", "💬": "chat", "➕": "plus",
