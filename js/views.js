@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797063441";
-import { openScanner } from "./scanner.js?v=1797063441";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1797063441";
-import { drawTree, familyView } from "./tree.js?v=1797063441";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1797063441";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1797063441";
+import { api } from "./api.js?v=1797063484";
+import { openScanner } from "./scanner.js?v=1797063484";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1797063484";
+import { drawTree, familyView } from "./tree.js?v=1797063484";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1797063484";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1797063484";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -45,7 +45,7 @@ async function whatsappCard() {
         const fd = new FormData(); fd.append("file", f, f.name); fd.append("caption", caption.value);
         const r = await api.form("/api/whatsapp/simulate", fd);
         wait.replaceChildren(r.reply, h("div", {}, h("a", { href: "#/a-verifier" }, "Vérifier maintenant")));
-      } catch (e) { wait.textContent = "❌ " + e.message; }
+      } catch (e) { wait.replaceChildren(h("span", {}, "❌ " + e.message)); }
       file.value = ""; caption.value = "";
     };
     return h("div", { class: "card" }, head,
@@ -1987,7 +1987,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797063441")).default;
+  const qrcode = (await import("./qrcode.js?v=1797063484")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
