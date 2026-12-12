@@ -10,11 +10,45 @@ export function h(tag, attrs = {}, ...kids) {
     else if (k === "checked") el.checked = !!v;
     else el.setAttribute(k, v === true ? "" : v);
   }
+  const plain = NO_ICONS.has(tag);
   for (const k of kids.flat(Infinity)) {
     if (k == null || k === false) continue;
-    el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+    if (k instanceof Node) el.append(k);
+    else if (plain) el.append(document.createTextNode(String(k)));
+    else el.append(...withIcons(String(k)));
   }
   return el;
+}
+
+// Les émojis du texte sont remplacés par de vraies icônes, toutes dans le même style (trait fin, couleur du texte).
+const NO_ICONS = new Set(["option", "optgroup", "textarea", "title", "code", "input", "select", "style", "script"]);
+const EMOJI_RE = /(\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*|[✓✕➤⛶])\s?/gu;
+const EMO = {
+  "🔒": "lock", "🔐": "shield", "🔑": "key", "🗝": "key", "✉": "mail", "🗑": "trash", "🌳": "tree", "💬": "chat", "➕": "plus",
+  "✏": "edit", "📝": "edit", "📷": "camera", "👁": "eye", "👪": "users", "🧑‍🤝‍🧑": "users", "🤝": "users", "💍": "heart", "📁": "folder",
+  "🔢": "hash", "📇": "contact", "📥": "inbox", "⚠": "alert", "⛔": "ban", "❌": "ban", "✅": "check", "✓": "check", "✕": "x",
+  "💾": "disk", "📦": "box", "⚡": "bolt", "📲": "phone", "📄": "doc", "🎂": "cake", "👶": "baby", "🎓": "grad", "🏠": "home",
+  "➤": "send", "🔗": "link", "📎": "clip", "🖥": "server", "🗄": "server", "☁": "cloud", "🪪": "idcard", "🙂": "user", "👋": "user",
+  "👤": "user", "🧑": "user", "👴": "user", "🖼": "image", "⛶": "expand",
+};
+function withIcons(text) {
+  if (!EMOJI_RE.test(text)) return [document.createTextNode(text)];
+  EMOJI_RE.lastIndex = 0;
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(EMOJI_RE)) {
+    if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
+    const name = EMO[m[1].replace(/\uFE0F/g, "")];
+    if (name && P[name]) out.push(emo(name), document.createTextNode(m[0].length > m[1].length ? " " : ""));
+    else out.push(document.createTextNode(m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
+  return out;
+}
+export function emo(name) {
+  return s("svg", { class: "emo", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
+    s("path", { d: P[name] }));
 }
 
 export function s(tag, attrs = {}, ...kids) { return h(tag, { ...attrs, _svg: true }, ...kids); }
@@ -75,6 +109,37 @@ const P = {
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
   edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",
+  key: "M15 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12.2 11.8 3 21M6 18l2.5 2.5M9 15l2 2",
+  mail: "M3 6h18v12H3zM3 7l9 6 9-6",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  heart: "M12 20s-7-4.4-9-8.7A4.8 4.8 0 0 1 12 7a4.8 4.8 0 0 1 9 4.3C19 15.6 12 20 12 20z",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  hash: "M5 9h14M5 15h14M10 4 8 20M16 4l-2 16",
+  contact: "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM7.5 18a4.5 4.5 0 0 1 9 0",
+  inbox: "M3 13h5l2 3h4l2-3h5M3 13l3-8h12l3 8v6H3z",
+  alert: "M12 3 2 20h20zM12 10v4M12 17h.01",
+  ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  x: "M6 6l12 12M18 6 6 18",
+  disk: "M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM8 3v5h7V3M8 21v-6h8v6",
+  box: "M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9",
+  bolt: "M13 2 4 14h7l-1 8 9-12h-7z",
+  shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+  phone: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2",
+  cake: "M4 21h16v-8H4zM4 16.5c2.7 1.5 5.3-1.5 8 0s5.3 1.5 8 0M12 13V9M12 6.5a1.5 1.5 0 0 0 1-2.6L12 2.5l-1 1.4a1.5 1.5 0 0 0 1 2.6z",
+  baby: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM9.5 12h.01M14.5 12h.01M10 15.5a3 3 0 0 0 4 0M12 5c0-1.2.8-2 2-2",
+  grad: "M2 9l10-5 10 5-10 5zM6 11v5c3.3 2 8.7 2 12 0v-5M22 9v5",
+  send: "M4 12 20 4l-6 16-3-7z",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  clip: "M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7",
+  server: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
+  cloud: "M7 19a5 5 0 1 1 .9-9.9A6.5 6.5 0 0 1 20 11a4 4 0 0 1-2 8z",
+  idcard: "M3 5h18v14H3zM9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5.5 16.5a3.5 3.5 0 0 1 7 0M15 9h3M15 13h3",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  image: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01",
+  expand: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
 };
 export function icon(name) {
   return s("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
