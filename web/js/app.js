@@ -110,9 +110,44 @@ async function route() {
   if (!hash.startsWith("#/chat/")) window.scrollTo(0, 0);
   document.body.classList.toggle("inchat", hash.startsWith("#/chat/"));
   V.refreshBadges();
+  if (!warmed) { warmed = true; setTimeout(warmTabs, 800); }
 }
+let warmed = false;
 setInterval(() => { if (V.state.me && document.visibilityState === "visible") V.refreshBadges(); }, 15000);
 
 window.addEventListener("hashchange", route);
+
+// Pages préparées à l'avance (en arrière-plan) : quand on touche un onglet ou un document, il s'affiche tout de suite,
+// puis se met à jour sans bruit.
+const warming = new Set();
+async function warm(hash) {
+  if (!V.state.me || viewCache.has(hash) || warming.has(hash) || hash === (location.hash || "#/arbre")) return;
+  const r = ROUTES.find(([re]) => re.test(hash));
+  if (!r || r === ROUTES[0] || hash.startsWith("#/chat/") || hash.startsWith("#/verifier") || hash.startsWith("#/modifier")) return;
+  warming.add(hash);
+  try {
+    const nodes = [await r[3](hash.match(r[0]))].flat(Infinity).filter(Boolean);
+    if (!viewCache.has(hash) && hash !== location.hash) viewCache.set(hash, nodes);
+  } catch { /* tant pis : la page se chargera normalement */ } finally { warming.delete(hash); }
+}
+const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
+function warmTabs() {
+  if (!V.state.me) return;
+  for (const t of ["#/documents", "#/chat", "#/profil"]) idle(() => warm(t));
+}
+// Le doigt se pose sur un lien : on prépare la page avant même que le clic arrive.
+const onPress = (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (a) warm(a.getAttribute("href"));
+};
+document.addEventListener("pointerdown", onPress, { passive: true });
+document.addEventListener("mouseover", onPress, { passive: true });
+// Les pages préparées sont refaites régulièrement pour rester à jour.
+setInterval(() => {
+  if (!V.state.me || document.visibilityState !== "visible") return;
+  const here = location.hash || "#/arbre";
+  [...viewCache.keys()].forEach((k) => { if (k !== here) viewCache.delete(k); });
+  warmTabs();
+}, 45000);
 // Verrou (Face ID, empreinte ou code) avant de montrer quoi que ce soit, puis l'appli.
 lockAtStart().finally(() => { route(); setTimeout(checkShared, 500); });
