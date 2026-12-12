@@ -18,6 +18,8 @@ export const lockEnabled = () => IN_APP && localStorage.getItem(KEY) !== "off";
 export function setLockEnabled(on) { localStorage.setItem(KEY, on ? "on" : "off"); }
 
 // Le téléphone a-t-il un Face ID, une empreinte ou au moins un code ?
+// En cas de doute (réponse incomplète ou erreur), on considère que oui : c'est la demande de Face ID elle-même
+// qui dira s'il n'y a vraiment aucun verrou sur le téléphone (on laisse alors entrer).
 export async function lockInfo() {
   const p = plugin();
   if (!p) return { ok: false, label: "" };
@@ -25,14 +27,18 @@ export async function lockInfo() {
     const r = await p.checkBiometry();
     const t = String(r.biometryType);
     const label = t === "1" || /touch/i.test(t) ? "Touch ID" : t === "2" || /face/i.test(t) ? "Face ID"
+      : t === "4" || /optic/i.test(t) ? "Optic ID"
       : t === "0" || /none/i.test(t) ? "le code du téléphone" : "l'empreinte ou le visage";
-    return { ok: !!(r.isAvailable || r.deviceIsSecure), label };
-  } catch { return { ok: false, label: "" }; }
+    const noLock = r.isAvailable === false && r.deviceIsSecure === false;
+    return { ok: !noLock, label, why: noLock ? (r.reason || r.code || "") : "" };
+  } catch (e) { return { ok: true, label: "Face ID ou le code du téléphone", why: String(e?.message || e) }; }
 }
+
+const NO_LOCK = /passcodeNotSet|biometryNotEnrolled|biometryNotAvailable|not ?implemented|UNIMPLEMENTED/i;
 
 async function ask() {
   const p = plugin();
-  if (!p) return true;
+  if (!p) return "none";
   try {
     await p.internalAuthenticate({
       reason: "Déverrouillez MemoDoc",
@@ -42,9 +48,16 @@ async function ask() {
       androidSubtitle: "Empreinte, visage ou code du téléphone",
       androidConfirmationRequired: false,
     });
-    return true;
-  } catch { return false; }
+    return "ok";
+  } catch (e) {
+    // Téléphone sans aucun code ni Face ID, ou module absent : on ne bloque pas la personne dehors.
+    const c = `${e?.code || ""} ${e?.message || ""}`;
+    localStorage.setItem("miff-lock-last", c.trim());
+    return NO_LOCK.test(c) ? "none" : "fail";
+  }
 }
+
+export async function testLock() { return ask(); }
 
 function show() {
   if (overlay) return overlay;
@@ -61,9 +74,9 @@ function show() {
 
 async function unlock() {
   if (busy) return; busy = true;
-  const ok = await ask();
+  const r = await ask();
   busy = false;
-  if (ok && overlay) { overlay.remove(); overlay = null; }
+  if (r !== "fail" && overlay) { overlay.remove(); overlay = null; }
 }
 
 // À appeler au démarrage, avant d'afficher les données.

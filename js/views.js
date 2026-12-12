@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797063484";
-import { openScanner } from "./scanner.js?v=1797063484";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled } from "./lock.js?v=1797063484";
-import { drawTree, familyView } from "./tree.js?v=1797063484";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1797063484";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1797063484";
+import { api } from "./api.js?v=1797063615";
+import { openScanner } from "./scanner.js?v=1797063615";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797063615";
+import { drawTree, familyView } from "./tree.js?v=1797063615";
+import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1797063615";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js?v=1797063615";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1302,7 +1302,9 @@ async function lockCard() {
     h("div", { class: "set" }, h("b", {}, "🔒 Verrouiller MemoDoc"), h("label", { class: "switch" }, box, h("span", {}))),
     h("p", { class: "small muted", style: "margin:4px 0 0" }, info.ok
       ? `À l'ouverture de l'appli, et quand vous revenez après plus d'une minute, MemoDoc demande ${info.label} (ou le code du téléphone).`
-      : "Votre téléphone n'a pas de code, d'empreinte ni de Face ID : activez-en un dans les réglages du téléphone pour pouvoir verrouiller MemoDoc."));
+      : "Votre téléphone n'a pas de code, d'empreinte ni de Face ID : activez-en un dans les réglages du téléphone pour pouvoir verrouiller MemoDoc."),
+    info.why || localStorage.getItem("miff-lock-last") ? h("p", { class: "small muted", style: "margin:4px 0 0;opacity:.7" }, `Détail technique : ${info.why || localStorage.getItem("miff-lock-last")}`) : null,
+    h("button", { class: "chip", style: "margin-top:8px", onclick: async () => { const r = await testLock(); toast(r === "ok" ? "Ça marche : MemoDoc vous le demandera à l'ouverture" : r === "none" ? "Aucun verrou trouvé sur ce téléphone" : "Pas reconnu"); rerender(); } }, "Essayer maintenant"));
 }
 
 // Morceau de page qui se remplit quand il est prêt, sans faire attendre le reste.
@@ -1987,7 +1989,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797063484")).default;
+  const qrcode = (await import("./qrcode.js?v=1797063615")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
