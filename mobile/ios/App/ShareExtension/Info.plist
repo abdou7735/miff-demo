@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>MemoDocKeychainGroup</key>
-	<string>$(AppIdentifierPrefix)fr.memodoc.famille.shared</string>
+	<string>$(DEVELOPMENT_TEAM).fr.memodoc.famille.shared</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>fr</string>
 	<key>CFBundleDisplayName</key>

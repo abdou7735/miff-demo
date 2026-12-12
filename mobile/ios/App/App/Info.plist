@@ -31,7 +31,7 @@
 		</dict>
 	</array>
 	<key>MemoDocKeychainGroup</key>
-	<string>$(AppIdentifierPrefix)fr.memodoc.famille.shared</string>
+	<string>$(DEVELOPMENT_TEAM).fr.memodoc.famille.shared</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
