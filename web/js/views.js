@@ -1328,7 +1328,6 @@ export async function viewSettings() {
   const out = [
     ...demoBlock,
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
-    h("a", { class: "btn sec", href: `#/personne/${me.member.id}` }, "Voir ma fiche"),
     lazy(lockCard()),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,

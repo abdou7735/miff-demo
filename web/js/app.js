@@ -21,15 +21,16 @@ const ROUTES = [
   [/^#\/ajouter$/, "Ajouter", "ajouter", () => V.viewAdd()],
   [/^#\/verifier$/, "Vérifier", "ajouter", () => V.viewVerify(), "#/ajouter"],
   [/^#\/verifier\/([0-9a-f]{32})$/, "Vérifier", "ajouter", (m) => V.viewVerifyJob(m[1]), "#/ajouter"],
-  [/^#\/reglages$/, "Réglages", "reglages", () => V.viewSettings()],
-  [/^#\/stockage$/, "Stockage", "reglages", () => V.viewStorage(), "#/reglages"],
+  [/^#\/profil$/, "Mon profil", "profil", () => V.viewPerson(V.state.me.member.id)],
+  [/^#\/reglages$/, "Réglages", "profil", () => V.viewSettings(), "#/profil"],
+  [/^#\/stockage$/, "Stockage", "profil", () => V.viewStorage(), "#/reglages"],
   [/^#\/a-verifier$/, "À vérifier", "documents", () => V.viewReview(), "#/documents"],
-  [/^#\/visibilite$/, "Visibilité par défaut", "reglages", () => V.viewVisibility(), "#/reglages"],
-  [/^#\/cles$/, "Mes clés", "reglages", () => V.viewKeys(), "#/reglages"],
-  [/^#\/automatisations$/, "Automatisations", "reglages", () => V.viewAutos(), "#/reglages"],
-  [/^#\/ajouter-famille$/, "Ajouter un membre à la famille", "reglages", () => V.viewAddFamily(), "#/arbre"],
-  [/^#\/comptes$/, "Comptes et mots de passe", "reglages", () => V.viewAccountsProvider(), "#/reglages"],
-  [/^#\/demenager$/, "Déménager MemoDoc", "reglages", () => V.viewMove(), "#/reglages"],
+  [/^#\/visibilite$/, "Visibilité par défaut", "profil", () => V.viewVisibility(), "#/reglages"],
+  [/^#\/cles$/, "Mes clés", "profil", () => V.viewKeys(), "#/reglages"],
+  [/^#\/automatisations$/, "Automatisations", "profil", () => V.viewAutos(), "#/reglages"],
+  [/^#\/ajouter-famille$/, "Ajouter un membre à la famille", "profil", () => V.viewAddFamily(), "#/arbre"],
+  [/^#\/comptes$/, "Comptes et mots de passe", "profil", () => V.viewAccountsProvider(), "#/reglages"],
+  [/^#\/demenager$/, "Déménager MemoDoc", "profil", () => V.viewMove(), "#/reglages"],
   [/^#\/chat$/, "Discussions", "chat", () => V.viewChats()],
   [/^#\/chat\/([\w:-]+)$/, "Discussion", "chat", (m) => V.viewChat(m[1]), "#/chat"],
   [/^#\/notifications$/, "Notifications", "", () => V.viewNotifications(), "back"],
@@ -41,7 +42,7 @@ function tabs(active) {
     t("arbre", "Arbre", icon("tree")), t("documents", "Documents", icon("doc")),
     t("ajouter", "Ajouter", h("span", { class: "plus" }, icon("plus"))),
     t("chat", "Chat", h("span", { class: "tabic" }, icon("chat"), h("i", { class: "dot", "data-badge": "chats", hidden: true }))),
-    t("reglages", "Réglages", icon("gear")));
+    t("profil", "Mon profil", icon("user")));
 }
 
 let renderId = 0;
@@ -87,8 +88,9 @@ async function route() {
   const backBtn = back ? h("button", { class: "back", onclick: () => (back === "back" ? history.back() : (location.hash = back)) }, icon("back"), "Retour") : null;
   const header = h("header", { class: "top" }, backBtn || h("h1", {}, title),
     h("div", { class: "topr" },
+      hash === "#/profil" ? h("a", { class: "bell gearbtn", href: "#/reglages", "aria-label": "Réglages", title: "Réglages" }, icon("gear"), h("span", {}, "Réglages")) : null,
       h("a", { class: "bell", href: "#/notifications", "aria-label": "Notifications" }, icon("bell"), h("i", { class: "dot", "data-badge": "notifs", hidden: true })),
-      h("a", { class: "me", href: "#/reglages", "aria-label": "Mes réglages" }, me.member.first_name, me.member.photo ? h("span", { class: "av self pic", style: `background-image:url("${media(me.member.photo)}")` }) : h("span", { class: "av self" }, initials(me.member)))));
+      hash === "#/profil" ? null : h("a", { class: "me", href: "#/profil", "aria-label": "Mon profil" }, me.member.first_name, me.member.photo ? h("span", { class: "av self pic", style: `background-image:url("${media(me.member.photo)}")` }) : h("span", { class: "av self" }, initials(me.member)))));
   const temp = me.must_change ? [h("a", { class: "demobar", href: "#/reglages", style: "display:block;text-decoration:none" }, "🔑 Vous utilisez un mot de passe provisoire : touchez ici, puis « Changer mon mot de passe ».")] : [];
   app.replaceChildren(header, ...(window.MIFF_DEMO ? [h("div", { class: "demobar" }, "Démo : oncles, cousins et documents inventés. Données gardées sur cet appareil.")] : []), ...temp, main, tabs(tab));
   try {
