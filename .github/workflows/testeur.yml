@@ -1,0 +1,50 @@
+# Ajouter un testeur TestFlight (groupe « Famille ») : lancé à la main, avec l'adresse e-mail Apple de la personne.
+name: Ajouter un testeur iPhone
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: "Adresse e-mail (compte Apple) du testeur"
+        required: true
+      prenom:
+        description: "Prénom (facultatif)"
+        required: false
+        default: ""
+jobs:
+  ajouter:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ajouter au groupe Famille
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8 }}
+          EMAIL: ${{ inputs.email }}
+          PRENOM: ${{ inputs.prenom }}
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, sys, jwt, requests
+          tok = jwt.encode({"iss": os.environ["ISSUER"], "iat": int(time.time()), "exp": int(time.time()) + 900, "aud": "appstoreconnect-v1"},
+                           os.environ["P8"], algorithm="ES256", headers={"kid": os.environ["KEY_ID"]})
+          H = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
+          A = "https://api.appstoreconnect.apple.com/v1"
+          app = requests.get(f"{A}/apps", params={"filter[bundleId]": "fr.memodoc.famille"}, headers=H, timeout=60).json()["data"][0]["id"]
+          groups = requests.get(f"{A}/apps/{app}/betaGroups", headers=H, timeout=60).json()["data"]
+          for g in groups: print("groupe :", g["attributes"]["name"], "interne" if g["attributes"].get("isInternalGroup") else "externe")
+          grp = next((g for g in groups if g["attributes"]["name"].lower() == "famille"), None) or next((g for g in groups if not g["attributes"].get("isInternalGroup")), None)
+          if not grp: sys.exit("Aucun groupe de testeurs externes trouvé.")
+          email = os.environ["EMAIL"].strip()
+          body = {"data": {"type": "betaTesters", "attributes": {"email": email, "firstName": os.environ.get("PRENOM") or "", "lastName": ""},
+                           "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": grp["id"]}]}}}}
+          r = requests.post(f"{A}/betaTesters", json=body, headers=H, timeout=60)
+          print(r.status_code, r.text[:600])
+          if r.status_code == 409:
+              # Déjà testeur : on l'ajoute simplement au groupe.
+              t = requests.get(f"{A}/betaTesters", params={"filter[email]": email}, headers=H, timeout=60).json()["data"]
+              if t:
+                  r2 = requests.post(f"{A}/betaGroups/{grp['id']}/relationships/betaTesters", json={"data": [{"type": "betaTesters", "id": t[0]["id"]}]}, headers=H, timeout=60)
+                  print("ajout au groupe :", r2.status_code, r2.text[:300])
+                  sys.exit(0 if r2.status_code in (200, 204) else 1)
+          sys.exit(0 if r.status_code in (200, 201) else 1)
+          PY
