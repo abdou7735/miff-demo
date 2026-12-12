@@ -439,3 +439,8 @@ h2 svg.emo,h3 svg.emo{color:var(--green)}
 .bell.gearbtn{width:auto;display:flex;gap:6px;padding:0 12px;border-radius:12px;background:var(--greenT);font-weight:700;font-size:14px;text-decoration:none}
 .bell.gearbtn svg{width:20px;height:20px}
 .cbtn svg.emo{width:22px;height:22px;vertical-align:middle}
+/* Documents d'une fiche, rangés par dossier */
+details.fgroup>summary{list-style:none;cursor:pointer}
+details.fgroup>summary::-webkit-details-marker{display:none}
+details.fgroup[open]>summary em{background:var(--green);color:#fff}
+.fgroupdocs{padding:0 0 8px 12px;border-left:3px solid var(--greenT);margin:0 0 10px 18px}
