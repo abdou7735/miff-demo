@@ -444,3 +444,9 @@ details.fgroup>summary{list-style:none;cursor:pointer}
 details.fgroup>summary::-webkit-details-marker{display:none}
 details.fgroup[open]>summary em{background:var(--green);color:#fff}
 .fgroupdocs{padding:0 0 8px 12px;border-left:3px solid var(--greenT);margin:0 0 10px 18px}
+/* Informations, version compacte : valeur touchable + menu « ⋯ » */
+.inforow.compact{display:flex;align-items:center;gap:10px;padding:10px 0}
+.inforow.compact .infomain{flex:1;min-width:0;display:grid;gap:2px}
+.inforow.compact .infomain b{font-size:15px}
+.infoval{justify-self:start;border:0;background:var(--surf);border-radius:8px;padding:3px 8px;font:500 14px ui-monospace,Menlo,monospace;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.infomore{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:none;font-size:22px;line-height:1;color:var(--green);cursor:pointer}

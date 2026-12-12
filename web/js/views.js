@@ -471,23 +471,32 @@ const INFO_SUGG = ["TFN", "ABN", "Medicare", "Numéro de passeport", "Permis de 
 
 function infoRow(i, p, { showPerson = false } = {}) {
   const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast("Copié"); } catch { toast("Appuyez longuement sur la valeur pour la copier"); } };
-  const mask = (v) => (v.length <= 4 ? "••••" : "•".repeat(Math.min(10, v.length - 4)) + v.slice(-4));
+  const mask = (v) => (v.length <= 4 ? "••••" : "•".repeat(Math.min(8, v.length - 4)) + v.slice(-4));
   const contact = i.category === "contacts";
   const tel = contact && /^[+\d][\d\s().-]{5,}$/.test(i.value);
-  const val = h("code", { class: "keyval" }, contact ? i.value : mask(i.value));
   let shown = contact;
-  const eye = contact ? null : h("button", { class: "chip", onclick: () => { shown = !shown; val.textContent = shown ? i.value : mask(i.value); eye.textContent = shown ? "Cacher" : "Voir"; } }, "Voir");
-  const where = [showPerson && i.person_name, ...(i.folders || []).map((f) => `📁 ${f.name}`)].filter(Boolean).join(" · ");
-  return h("div", { class: "inforow" },
-    h("div", { class: "set" }, h("b", {}, contact ? `📇 ${i.label}` : i.label), h("span", { class: "privtag" }, i.shared ? "👪 famille" : "🔒 privé")),
-    where ? h("p", { class: "small muted", style: "margin:2px 0 0" }, where) : null,
-    i.note ? h("p", { class: "small muted", style: "margin:2px 0 6px" }, i.note) : null,
-    val,
-    h("div", { class: "wrapchips", style: "margin-top:8px" }, eye,
-      tel ? h("a", { class: "chip", href: `tel:${i.value.replace(/[^\d+]/g, "")}` }, "Appeler") : null,
-      h("button", { class: "chip", onclick: () => copy(i.value) }, "Copier"),
-      i.mine ? h("button", { class: "chip", onclick: () => infoSheet(p || { id: i.member_id }, i) }, "Modifier") : null,
-      i.mine ? h("button", { class: "chip", onclick: async () => { if (await ask(`Supprimer « ${i.label} » ?`)) { await api.del(`/api/infos/${i.id}`); toast("Information supprimée"); rerender(); } } }, "Supprimer") : null));
+  // Toucher la valeur la montre ou la cache ; le reste est dans le menu « ⋯ ».
+  const val = h("button", { class: "infoval", title: "Voir / cacher", onclick: () => { shown = !shown; val.textContent = shown ? i.value : mask(i.value); } }, contact ? i.value : mask(i.value));
+  const where = [showPerson && i.person_name, ...(i.folders || []).map((f) => `📁 ${f.name}`), i.shared ? "👪 famille" : "🔒 privé"].filter(Boolean).join(" · ");
+  const del = async () => { if (await ask(`Supprimer « ${i.label} » ?`)) { await api.del(`/api/infos/${i.id}`); toast("Information supprimée"); rerender(); } };
+  const more = () => {
+    const items = [
+      contact ? null : ["👁", shown ? "Cacher" : "Voir", () => { shown = !shown; val.textContent = shown ? i.value : mask(i.value); }],
+      ["📎", "Copier", () => copy(i.value)],
+      tel ? ["📲", "Appeler", () => { location.href = `tel:${i.value.replace(/[^\d+]/g, "")}`; }] : null,
+      i.mine ? ["✏️", "Modifier", () => infoSheet(p || { id: i.member_id }, i)] : null,
+      i.mine ? ["🗑", "Supprimer", del, true] : null,
+    ].filter(Boolean);
+    const close = sheet(h("h2", {}, i.label), i.note ? h("p", { class: "small muted", style: "margin-top:0" }, i.note) : null,
+      h("div", { class: "menulist" }, items.map(([ic, label, fn, danger]) =>
+        h("button", { class: `menuitem ${danger ? "danger" : ""}`, onclick: () => { close(); fn(); } }, h("span", { class: "mi" }, ic), label))),
+      h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
+  };
+  return h("div", { class: "inforow compact" },
+    h("div", { class: "infomain" },
+      h("b", {}, contact ? `📇 ${i.label}` : i.label), val,
+      h("small", { class: "muted" }, where)),
+    h("button", { class: "infomore", "aria-label": `Options pour ${i.label}`, onclick: more }, "⋯"));
 }
 
 async function infosPart(p, isMe) {
