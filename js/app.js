@@ -1,10 +1,10 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797163448";
-import { errBox, h, icon, initials, toast } from "./ui.js?v=1797163448";
-import * as V from "./views.js?v=1797163448";
-import { lockAtStart } from "./lock.js?v=1797163448";
-import { checkShared } from "./share.js?v=1797163448";
-import { startPush } from "./push.js?v=1797163448";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797164521";
+import { errBox, h, icon, initials, toast } from "./ui.js?v=1797164521";
+import * as V from "./views.js?v=1797164521";
+import { lockAtStart } from "./lock.js?v=1797164521";
+import { checkShared } from "./share.js?v=1797164521";
+import { startPush } from "./push.js?v=1797164521";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
   if (st !== "denied") return;
@@ -187,5 +187,12 @@ document.addEventListener("focusin", (e) => {
   setTimeout(() => { fitViewport(); msgsToBottom(); }, 300);
 });
 document.addEventListener("focusout", (e) => {
-  if (e.target.closest?.(".composer")) setTimeout(() => { if (!document.activeElement?.closest?.(".composer")) document.body.classList.remove("kb"); }, 100);
+  if (e.target.closest?.(".composer")) setTimeout(() => {
+    if (document.activeElement?.closest?.(".composer") || !document.body.classList.contains("kb")) return;
+    // On garde la même position dans la discussion en quittant le mode clavier.
+    const l = document.querySelector("main>.msgs");
+    const bottom = l ? l.scrollHeight - l.scrollTop - l.clientHeight : 0;
+    document.body.classList.remove("kb");
+    window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight - bottom));
+  }, 100);
 });

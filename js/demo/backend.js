@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797163448";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797163448";
-import { makeSeedPages, SEED } from "./seed.js?v=1797163448";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797164521";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797164521";
+import { makeSeedPages, SEED } from "./seed.js?v=1797164521";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -435,7 +435,12 @@ function chatList(user, tree) {
 }
 function messagePublic(x, user, tree) {
   const out = { id: x.id, from_member: x.from_member, from_name: tree.m.get(x.from_member)?.first_name || "?", mine: x.from_member === user.member_id, text: x.text, kind: x.kind, has_image: !!x.has_image, at: x.at,
-    edited: !!x.edited, deleted: !!x.deleted, pinned: !!x.pinned_at };
+    edited: !!x.edited, deleted: !!x.deleted, pinned: !!x.pinned_at, reactions: [] };
+  for (const [mid, e] of Object.entries(x.reacts || {})) {
+    let r = out.reactions.find((y) => y.emoji === e);
+    if (!r) out.reactions.push(r = { emoji: e, count: 0, mine: false, names: [] });
+    r.count++; r.mine = r.mine || Number(mid) === user.member_id; r.names.push(tree.m.get(Number(mid))?.first_name || "?");
+  }
   if (x.deleted) { out.text = ""; out.has_image = false; return out; }
   if (x.reply_to) { const r = db.messages.find((y) => y.id === x.reply_to); if (r) out.reply = { id: r.id, from_name: tree.m.get(r.from_member)?.first_name || "?", mine: r.from_member === user.member_id, text: r.deleted ? "Message supprimé" : (r.text.slice(0, 140) || (r.has_image ? "📷 Photo" : "📄 Document")) }; }
   if (x.kind === "birth") { const b = tree.m.get(x.member_id); if (b) out.baby = { id: b.id, first_name: b.first_name, birth_date: b.birth_date, sex: b.sex, parents: [...tree.parents(b.id)].map((i) => tree.m.get(i)?.first_name) }; }
@@ -1217,13 +1222,14 @@ export async function handle(method, url, body) {
     const msg = db.messages.find((x) => x.id === Number(m[2]) && x.chat === m[1]); if (!msg) fail(404, "Image introuvable");
     return (await getFile(`msg-${msg.id}`)) || fail(404, "Image introuvable");
   }
-  if (R(/^\/api\/chats\/([\w:-]+)\/messages\/(\d+)(?:\/(pin|report))?$/)) {
+  if (R(/^\/api\/chats\/([\w:-]+)\/messages\/(\d+)(?:\/(pin|report|react))?$/)) {
     const key = m[1], id = Number(m[2]), act = m[3];
     if (!chatInfo(key, user, tree)) fail(404, "Discussion introuvable");
     const x = db.messages.find((y) => y.id === id && y.chat === key && !y.deleted); if (!x) fail(404, "Message introuvable");
     const stamp = () => { x.changed_at = new Date().toISOString(); };
     if (act === "pin") { x.pinned_at = body.pinned ? new Date().toISOString() : ""; stamp(); save(); return { ok: true }; }
     if (act === "report") return { ok: true };
+    if (act === "react") { x.reacts = x.reacts || {}; const e = String(body.emoji || ""); if (!e || x.reacts[user.member_id] === e) delete x.reacts[user.member_id]; else x.reacts[user.member_id] = e; stamp(); save(); return { ok: true }; }
     if (method === "PUT") { if (x.from_member !== user.member_id) fail(403, "Vous ne pouvez modifier que vos propres messages."); x.text = String(body.text || "").trim(); x.edited = 1; stamp(); save(); return { ok: true }; }
     if (method === "DELETE") { if (x.from_member !== user.member_id && !user.is_admin) fail(403, "Vous ne pouvez supprimer que vos propres messages."); Object.assign(x, { text: "", has_image: false, doc_id: null, deleted: 1, pinned_at: "" }); stamp(); save(); return { ok: true }; }
   }
@@ -1239,7 +1245,7 @@ export async function handle(method, url, body) {
       const rev = all.map((x) => x.changed_at || "").sort().pop() || "";
       const pinned = all.filter((x) => x.pinned_at && !x.deleted).sort((a, b) => (b.pinned_at > a.pinned_at ? 1 : -1)).slice(0, 3)
         .map((p) => ({ id: p.id, from_name: tree.m.get(p.from_member)?.first_name || "?", text: p.text.slice(0, 140) || (p.has_image ? "📷 Photo" : "📄 Document") }));
-      return { key, name: c.name, kind: c.kind, members: [...c.members], rev, pinned, messages: msgs.map((x) => messagePublic(x, user, tree)) };
+      return { key, name: c.name, kind: c.kind, members: [...c.members], rev, pinned, seen: 0, messages: msgs.map((x) => messagePublic(x, user, tree)) };
     }
     if (method === "POST") {
       const g = (k) => (body instanceof FormData ? body.get(k) : body[k]);

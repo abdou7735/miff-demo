@@ -1,11 +1,11 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797163448";
-import { openScanner } from "./scanner.js?v=1797163448";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797163448";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797163448";
-import { drawTree, familyView } from "./tree.js?v=1797163448";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797163448";
-import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797163448";
+import { api } from "./api.js?v=1797164521";
+import { openScanner } from "./scanner.js?v=1797164521";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797164521";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797164521";
+import { drawTree, familyView } from "./tree.js?v=1797164521";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797164521";
+import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797164521";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1868,6 +1868,34 @@ export function birthSheet() {
 
 export const dmKey = (a, b) => `dm:${Math.min(a, b)}-${Math.max(a, b)}`;
 
+// ---- Chat : petits outils
+const QUICK_REACTS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
+const MORE_REACTS = ["🙏", "🔥", "🎉", "👏", "😍", "🥰", "😅", "🤣", "😭", "🤲", "💯", "👀", "🙌", "😘", "🤔", "😁", "💪", "✅"];
+const BIG_EMOJI = /^(?:\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*\s*){1,3}$/u;
+// Texte tel quel (les émojis restent des émojis, pas des icônes).
+const rawText = (t) => document.createTextNode(t || "");
+// Texte d'un message : liens cliquables, émojis gardés.
+function richText(t) {
+  const out = [], re = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"»])/g;
+  let last = 0;
+  for (const m of t.matchAll(re)) {
+    if (m.index > last) out.push(rawText(t.slice(last, m.index)));
+    const a = document.createElement("a"); a.href = m[0]; a.target = "_blank"; a.rel = "noopener"; a.textContent = m[0]; out.push(a);
+    last = m.index + m[0].length;
+  }
+  if (last < t.length) out.push(rawText(t.slice(last)));
+  return out;
+}
+const toDate = (at) => new Date(at.replace(" ", "T") + (at.length <= 19 ? "Z" : ""));
+const timeHM = (at) => (at ? toDate(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
+const dateLong = (at) => (at ? toDate(at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }).toUpperCase() + " À " + timeHM(at) : "");
+function dayLabel(at) {
+  const d = toDate(at), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return "Aujourd'hui";
+  if (d.toDateString() === y.toDateString()) return "Hier";
+  return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
+
 function timeShort(at) {
   if (!at) return "";
   const d = new Date(at.replace(" ", "T") + "Z"), now = new Date();
@@ -1957,39 +1985,91 @@ export async function viewChat(key) {
         h("div", { class: "bmeta" }, `Annoncé par ${m.from_name} · ${timeShort(m.at)}`));
     }
     if (m.deleted) return h("div", { class: `msg gone ${m.mine ? "mine" : ""}`, "data-id": m.id },
-      h("span", { class: "txt" }, m.mine ? "Vous avez supprimé ce message" : "Message supprimé"), h("small", { class: "time" }, timeShort(m.at)));
-    return gestures(m, h("div", { class: `msg ${m.mine ? "mine" : ""} ${m.pinned ? "pinned" : ""}`, "data-id": m.id },
+      h("span", { class: "txt" }, m.mine ? "Vous avez supprimé ce message" : "Message supprimé"), h("small", { class: "time" }, timeHM(m.at)));
+    const big = m.text && !m.has_image && !m.doc && !m.reply && BIG_EMOJI.test(m.text.trim());
+    const el = h("div", { class: `msg ${m.mine ? "mine" : ""} ${big ? "big" : ""} ${m.reactions?.length ? "hasreact" : ""}`, "data-id": m.id },
       !m.mine && data.kind !== "dm" ? h("small", { class: "who" }, m.from_name) : null,
       m.reply ? h("button", { class: "quote", type: "button", onclick: (e) => { e.stopPropagation(); jumpTo(m.reply.id); } },
-        h("b", {}, m.reply.mine ? "Vous" : m.reply.from_name), h("span", {}, m.reply.text)) : null,
+        h("b", {}, m.reply.mine ? "Vous" : m.reply.from_name), h("span", {}, rawText(m.reply.text))) : null,
       m.has_image ? apiImg(`/api/chats/${encodeURIComponent(key)}/image/${m.id}`, { alt: "Photo", class: "mphoto" }) : null,
       m.doc ? h("a", { class: "mdoc", href: `#/document/${m.doc.id}`, onclick: (e) => { e.preventDefault(); docSheet(m.doc.id); } }, h("span", { class: `ic ${m.doc.locked ? "lock" : ""}` }, m.doc.locked ? icon("lock") : "PDF"), h("span", {}, m.doc.title, h("small", {}, m.doc.locked ? "Privé, touchez pour demander l'accès" : "Ouvrir le document"))) : null,
-      m.text ? h("span", { class: "txt" }, m.text) : null,
-      h("small", { class: "time" }, (m.pinned ? "📌 " : "") + (m.edited ? "modifié · " : "") + timeShort(m.at))));
+      m.text ? h("span", { class: "txt" }, richText(m.text)) : null,
+      h("small", { class: "time" }, (m.pinned ? "📌 " : "") + (m.edited ? "modifié · " : "") + timeHM(m.at)),
+      m.reactions?.length ? h("div", { class: "reacts" }, m.reactions.map((r) =>
+        h("button", { type: "button", class: r.mine ? "on" : "", title: r.names.join(", "), onclick: (e) => { e.stopPropagation(); react(m, r.emoji); } },
+          rawText(r.emoji), r.count > 1 ? h("small", {}, String(r.count)) : null))) : null);
+    return gestures(m, el);
   };
-  // Glisser un message vers la droite : y répondre. Rester appuyé : le menu (répondre, copier, modifier…).
+  // Glisser pour répondre (message reçu vers la droite, le sien vers la gauche), rester appuyé : le menu, toucher deux fois : ❤️.
   const byId = new Map();
   function gestures(m, el) {
     byId.set(m.id, m);
-    let x0 = 0, y0 = 0, dx = 0, timer = 0, moved = false, swiping = false;
+    const dir = m.mine ? -1 : 1;
+    let x0 = 0, y0 = 0, dx = 0, timer = 0, moved = false, swiping = false, lastTap = 0;
     el.addEventListener("touchstart", (e) => {
       const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; moved = false; swiping = false;
-      timer = setTimeout(() => { if (!moved) { try { navigator.vibrate?.(15); } catch {} msgMenu(m); } }, 480);
+      el.classList.add("press");
+      timer = setTimeout(() => { el.classList.remove("press"); if (!moved) { try { navigator.vibrate?.(12); } catch {} ctxMenu(m, el); } }, 430);
     }, { passive: true });
     el.addEventListener("touchmove", (e) => {
-      const t = e.touches[0], ddx = t.clientX - x0, ddy = t.clientY - y0;
-      if (Math.abs(ddx) > 8 || Math.abs(ddy) > 8) { moved = true; clearTimeout(timer); }
-      if (!swiping && ddx > 12 && Math.abs(ddx) > Math.abs(ddy) * 1.5) swiping = true;
-      if (swiping) { dx = Math.max(0, Math.min(ddx, 90)); el.style.transform = `translateX(${dx}px)`; el.classList.toggle("swipeok", dx > 60); }
+      const t = e.touches[0], ddx = (t.clientX - x0) * dir, ddy = t.clientY - y0;
+      if (Math.abs(t.clientX - x0) > 6 || Math.abs(ddy) > 6) { moved = true; clearTimeout(timer); el.classList.remove("press"); }
+      if (!swiping && ddx > 10 && ddx > Math.abs(ddy) * 1.6) swiping = true;
+      if (swiping) {
+        dx = Math.max(0, ddx); const shown = dx < 60 ? dx : 60 + (dx - 60) * 0.25;   // résiste au-delà
+        el.style.transition = "none"; el.style.transform = `translateX(${dir * Math.min(shown, 80)}px)`;
+        const ok = dx > 55; if (ok && !el.classList.contains("swipeok")) { try { navigator.vibrate?.(8); } catch {} }
+        el.classList.toggle("swipeok", ok);
+      }
     }, { passive: true });
     const end = () => {
-      clearTimeout(timer);
-      if (swiping) { el.style.transition = "transform .2s"; el.style.transform = ""; setTimeout(() => { el.style.transition = ""; }, 220); el.classList.remove("swipeok"); if (dx > 60) setReply(m); }
+      clearTimeout(timer); el.classList.remove("press");
+      if (swiping) { el.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)"; el.style.transform = ""; setTimeout(() => { el.style.transition = ""; }, 240); el.classList.remove("swipeok"); if (dx > 55) setReply(m); }
+      else if (!moved) { const now = Date.now(); if (now - lastTap < 300) { react(m, "❤️", true); lastTap = 0; } else lastTap = now; }
       swiping = false;
     };
     el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
-    el.addEventListener("contextmenu", (e) => { e.preventDefault(); msgMenu(m); });
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); ctxMenu(m, el); });
     return el;
+  }
+  async function react(m, emoji, onlyAdd = false) {
+    if (onlyAdd && m.reactions?.some((r) => r.mine && r.emoji === emoji)) return;
+    try { await api.post(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}/react`, { emoji }); await reload(); } catch (x) { toast(x.message); }
+  }
+  // Appui long : le message reste à sa place, mis en avant ; réactions au-dessus, petit menu en dessous (comme Instagram / iMessage).
+  function ctxMenu(m, el) {
+    document.querySelector(".ctx")?.remove();
+    const r = el.getBoundingClientRect();
+    const close = () => { ov.classList.add("out"); setTimeout(() => ov.remove(), 160); };
+    const item = (ic, label, fn, danger) => h("button", { type: "button", class: `ctxitem ${danger ? "danger" : ""}`, onclick: () => { close(); fn(); } }, h("span", {}, label), h("span", { class: "ci" }, icon(ic)));
+    const mineR = (m.reactions || []).find((x) => x.mine)?.emoji;
+    const more = h("div", { class: "ctxmore", hidden: true }, MORE_REACTS.map((e) => h("button", { type: "button", onclick: () => { close(); react(m, e); } }, rawText(e))));
+    const bar = h("div", { class: "ctxreact" }, QUICK_REACTS.map((e) => h("button", { type: "button", class: e === mineR ? "on" : "", onclick: () => { close(); react(m, e); } }, rawText(e))),
+      h("button", { type: "button", class: "plus", "aria-label": "Plus de réactions", onclick: () => { more.hidden = !more.hidden; place(); } }, "+"));
+    const menu = h("div", { class: "ctxmenu" },
+      h("div", { class: "ctxdate" }, dateLong(m.at)),
+      item("reply", "Répondre", () => setReply(m)),
+      m.text ? item("copy", "Copier", async () => { try { await navigator.clipboard.writeText(m.text); toast("Copié"); } catch { toast("Impossible de copier ici"); } }) : null,
+      m.mine && m.kind === "text" && !m.doc && m.text ? item("edit", "Modifier", () => editMsg(m)) : null,
+      item("pin", m.pinned ? "Désépingler" : "Épingler", async () => { await api.post(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}/pin`, { pinned: !m.pinned }); toast(m.pinned ? "Désépinglé" : "Épinglé"); reload(); }),
+      !m.mine ? item("alert", "Signaler", () => reportMsg(m), true) : null,
+      m.mine || state.me.is_admin ? item("trash", "Supprimer", async () => {
+        if (!await ask(m.mine ? "Supprimer ce message pour tout le monde ?" : `Supprimer ce message de ${m.from_name} pour tout le monde ?`)) return;
+        el.classList.add("gone");
+        try { await api.del(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}`); reload(); } catch (x) { el.classList.remove("gone"); toast(x.message); }
+      }, true) : null);
+    const clone = el.cloneNode(true); clone.classList.remove("press", "swipeok"); clone.classList.add("ctxclone"); clone.style.transform = "";
+    clone.style.width = r.width + "px";
+    const col = h("div", { class: `ctxcol ${m.mine ? "mine" : ""}` }, bar, more, clone, menu);
+    const ov = h("div", { class: "ctx", onclick: (e) => { if (e.target === ov || e.target === col) close(); } }, col);
+    document.body.append(ov);
+    function place() {
+      const vh = (window.visualViewport?.height || innerHeight), top0 = r.top - bar.offsetHeight - (more.hidden ? 0 : more.offsetHeight) - 10;
+      const H = col.offsetHeight, safeT = 12 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sat")) || 0);
+      col.style.top = Math.max(safeT + 30, Math.min(top0, vh - H - 16)) + "px";
+      if (m.mine) { col.style.right = (innerWidth - r.right) + "px"; col.style.left = "auto"; } else { col.style.left = r.left + "px"; }
+    }
+    place();
   }
   function jumpTo(id) {
     const el = list.querySelector(`[data-id="${id}"]`);
@@ -2002,26 +2082,10 @@ export async function viewChat(key) {
   const replyBar = h("div", { class: "replybar", hidden: true });
   function setReply(m) {
     replyTo = m;
-    replyBar.replaceChildren(h("div", { class: "rb-txt" }, h("b", {}, m ? (m.mine ? "Répondre à vous-même" : `Répondre à ${m.from_name}`) : ""), h("span", {}, m ? preview(m) : "")),
+    replyBar.replaceChildren(h("div", { class: "rb-txt" }, h("b", {}, m ? (m.mine ? "Répondre à vous-même" : `Répondre à ${m.from_name}`) : ""), h("span", {}, m ? rawText(preview(m)) : "")),
       h("button", { class: "rb-x", type: "button", "aria-label": "Annuler la réponse", onclick: () => setReply(null) }, "✕"));
     replyBar.hidden = !m;
     if (m) text.focus();
-  }
-  function msgMenu(m) {
-    const items = [
-      ["↩️", "Répondre", () => setReply(m)],
-      preview(m) && m.text ? ["📋", "Copier", async () => { try { await navigator.clipboard.writeText(m.text); toast("Copié"); } catch { toast("Impossible de copier ici"); } }] : null,
-      m.mine && m.kind === "text" && !m.doc ? ["✏️", "Modifier", () => editMsg(m)] : null,
-      ["📌", m.pinned ? "Désépingler" : "Épingler", async () => { await api.post(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}/pin`, { pinned: !m.pinned }); toast(m.pinned ? "Désépinglé" : "Épinglé"); reload(); }],
-      !m.mine ? ["🚩", "Signaler", () => reportMsg(m)] : null,
-      m.mine || state.me.is_admin ? ["🗑", "Supprimer", async () => {
-        if (!await ask("Supprimer ce message pour tout le monde ?")) return;
-        const el = list.querySelector(`[data-id="${m.id}"]`); el?.classList.add("gone");
-        try { await api.del(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}`); reload(); } catch (x) { el?.classList.remove("gone"); toast(x.message); }
-      }, true] : null,
-    ].filter(Boolean);
-    const close = sheet(h("div", { class: "msgprev" }, preview(m)), h("div", { class: "menulist" }, items.map(([ic, label, fn, danger]) =>
-      h("button", { class: `menuitem ${danger ? "danger" : ""}`, onclick: () => { close(); fn(); } }, h("span", { class: "mi" }, ic), label))));
   }
   function editMsg(m) {
     const t = h("textarea", { class: "field", rows: 3 }); t.value = m.text;
@@ -2042,12 +2106,31 @@ export async function viewChat(key) {
   const paint = (msgs) => {
     const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80 || list.scrollTop + list.clientHeight >= list.scrollHeight - 80;
     let incoming = false;
-    for (const m of msgs) if (m.id > lastId) { list.append(bubble(m)); if (paint.done && !m.mine) incoming = true; lastId = m.id; }
+    for (const m of msgs) if (m.id > lastId) {
+      const day = m.at ? toDate(m.at).toDateString() : "";
+      if (day && day !== paint.day) { list.append(h("div", { class: "daysep" }, h("span", {}, dayLabel(m.at)))); paint.prev = null; }
+      paint.day = day;
+      const el = bubble(m);
+      const p = paint.prev;
+      if (p && p.from_member === m.from_member && m.at && p.at && toDate(m.at) - toDate(p.at) < 5 * 60e3 && el.classList?.contains("msg")) el.classList.add("cont");
+      list.append(el); paint.prev = m;
+      if (paint.done && !paint.quiet && !m.mine) incoming = true; lastId = m.id;
+    }
     if (incoming) chime("in");
-    if (atBottom || !paint.done) requestAnimationFrame(toBottom);
+    showSeen();
+    if (!paint.quiet && (atBottom || !paint.done)) requestAnimationFrame(toBottom);
     paint.done = true;
   };
-  let rev = data.rev || "";
+  let rev = data.rev || "", seen = data.seen || 0;
+  // Discussion à deux : « Vu » ou « Envoyé » sous mon dernier message.
+  function showSeen() {
+    list.querySelector(".seen")?.remove();
+    if (data.kind !== "dm") return;
+    const all = list.querySelectorAll(".msg");
+    const last = all[all.length - 1];
+    if (!last || !last.classList.contains("mine") || last.classList.contains("gone")) return;
+    last.after(h("div", { class: "seen" }, Number(last.dataset.id) <= seen ? "Vu" : "Envoyé"));
+  }
   const pinBar = h("div", { class: "pinbar", hidden: true });
   const showPins = (pins) => {
     pinBar.hidden = !pins?.length;
@@ -2057,9 +2140,13 @@ export async function viewChat(key) {
   const reload = async () => {
     const d = await api.get(`/api/chats/${encodeURIComponent(key)}`);
     const keep = list.scrollTop, keepWin = window.scrollY;
-    const done = paint.done; list.replaceChildren(); lastId = 0; paint.done = false; paint(d.messages); paint.done = done;
+    seen = d.seen || 0;
+    const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80 || (list.scrollHeight > list.clientHeight + 4 && list.scrollTop + list.clientHeight >= list.scrollHeight - 80);
+    list.style.minHeight = list.offsetHeight + "px";   // garde la hauteur pendant qu'on redessine : pas de saut
+    list.replaceChildren(); lastId = 0; paint.day = ""; paint.prev = null; paint.quiet = true; paint(d.messages); paint.quiet = false;
+    list.style.minHeight = "";
     rev = d.rev || ""; showPins(d.pinned); refreshBadges();
-    if (done) { list.scrollTop = keep; window.scrollTo(0, keepWin); }
+    requestAnimationFrame(() => { if (atBottom) toBottom(); else { list.scrollTop = keep; window.scrollTo(0, keepWin); } });
   };
   showPins(data.pinned);
   if (!data.messages.length) list.append(h("div", { class: "empty" }, "Pas encore de message. Dites bonjour !"));
@@ -2069,12 +2156,16 @@ export async function viewChat(key) {
     if (!location.hash.startsWith(`#/chat/${key}`)) { clearInterval(chatTimer); return; }
     try {
       const d = await api.get(`/api/chats/${encodeURIComponent(key)}`);
+      if ((d.seen || 0) !== seen) { seen = d.seen || 0; showSeen(); }
       if ((d.rev || "") !== rev) { const fresh = d.messages.some((m) => m.id > lastId && !m.mine); await reload(); if (fresh) chime("in"); }
       else if (d.messages.some((m) => m.id > lastId)) { list.querySelector(".empty")?.remove(); paint(d.messages); }
     } catch {}
   }, 4000);
 
   const text = h("textarea", { class: "field", rows: 1, placeholder: "Message", "aria-label": "Votre message", onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 700) { e.preventDefault(); send(); } } });
+  let sendBtn = null;
+  const grow = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 120) + "px"; sendBtn?.classList.toggle("ready", !!text.value.trim()); };
+  text.addEventListener("input", grow);
   if (state.draft && state.draft.key === key) { text.value = state.draft.text; state.draft = null; setTimeout(() => text.focus(), 300); }
   const img = h("input", { type: "file", accept: "image/*", hidden: true, onchange: () => { if (img.files[0]) send(img.files[0]); } });
   async function send(file, docId) {
@@ -2088,7 +2179,7 @@ export async function viewChat(key) {
       await api.form(`/api/chats/${encodeURIComponent(key)}`, fd);
       chime("out");
       setReply(null);
-      if (!file && !docId) text.value = "";
+      if (!file && !docId) { text.value = ""; grow(); }
       img.value = "";
       const d = await api.get(`/api/chats/${encodeURIComponent(key)}`); list.querySelector(".empty")?.remove(); paint(d.messages);
       toBottom();
@@ -2113,7 +2204,7 @@ export async function viewChat(key) {
       h("button", { class: "cbtn", "aria-label": "Envoyer une photo", onclick: () => img.click() }, "📷"),
       h("button", { class: "cbtn", "aria-label": "Partager un document", onclick: shareDoc }, "📄"),
       text, img,
-      h("button", { class: "cbtn send", "aria-label": "Envoyer", onclick: () => send() }, "➤")),
+      sendBtn = h("button", { class: "cbtn send", "aria-label": "Envoyer", onclick: () => send() }, "➤")),
   ];
 }
 
@@ -2367,7 +2458,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797163448")).default;
+  const qrcode = (await import("./qrcode.js?v=1797164521")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
