@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797157165";
-import { openScanner } from "./scanner.js?v=1797157165";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797157165";
-import { drawTree, familyView } from "./tree.js?v=1797157165";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797157165";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797157165";
+import { api } from "./api.js?v=1797157352";
+import { openScanner } from "./scanner.js?v=1797157352";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797157352";
+import { drawTree, familyView } from "./tree.js?v=1797157352";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797157352";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797157352";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -402,6 +402,7 @@ export async function viewPerson(id) {
   if (p.death_date || p.deceased) infos.push(h("dt", {}, "Décès"), h("dd", {}, frDate(p.death_date) || "Oui"));
   if (p.birth_name) infos.push(h("dt", {}, "Nom de naissance"), h("dd", {}, p.birth_name));
   info("city", "Habite à", p.city);
+  if (p.username) infos.push(h("dt", {}, "Identifiant"), h("dd", {}, h("b", { style: "user-select:all" }, p.username), isMe ? "" : h("small", { class: "muted" }, " · pour se connecter")));
   info("job", "Métier", p.job);
   info("phone", "Téléphone", p.phone && h("a", { href: `tel:${p.phone.replace(/\s/g, "")}` }, p.phone));
   info("email", "E-mail", p.email && h("a", { href: `mailto:${p.email}` }, p.email));
@@ -2100,7 +2101,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797157165")).default;
+  const qrcode = (await import("./qrcode.js?v=1797157352")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
