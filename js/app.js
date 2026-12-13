@@ -1,10 +1,10 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797164521";
-import { errBox, h, icon, initials, toast } from "./ui.js?v=1797164521";
-import * as V from "./views.js?v=1797164521";
-import { lockAtStart } from "./lock.js?v=1797164521";
-import { checkShared } from "./share.js?v=1797164521";
-import { startPush } from "./push.js?v=1797164521";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797167431";
+import { errBox, h, icon, initials, toast } from "./ui.js?v=1797167431";
+import * as V from "./views.js?v=1797167431";
+import { lockAtStart } from "./lock.js?v=1797167431";
+import { checkShared } from "./share.js?v=1797167431";
+import { startPush } from "./push.js?v=1797167431";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
   if (st !== "denied") return;
@@ -196,3 +196,12 @@ document.addEventListener("focusout", (e) => {
     window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight - bottom));
   }, 100);
 });
+
+// Hauteur réelle de la barre d'onglets (elle change selon le téléphone) : la barre d'écriture du chat se pose juste au-dessus.
+function measureTabs() {
+  const t = document.querySelector("nav.tabs");
+  if (t && t.offsetHeight) document.documentElement.style.setProperty("--tabsH", t.offsetHeight + "px");
+}
+new MutationObserver(measureTabs).observe(document.body, { childList: true, subtree: false });
+window.addEventListener("resize", measureTabs);
+setTimeout(measureTabs, 300); setInterval(measureTabs, 2000);
