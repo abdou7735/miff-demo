@@ -434,7 +434,10 @@ function chatList(user, tree) {
   }).sort((a, b) => (b.last_at || "").localeCompare(a.last_at || "") || (a.kind === "auto" ? -1 : 1));
 }
 function messagePublic(x, user, tree) {
-  const out = { id: x.id, from_member: x.from_member, from_name: tree.m.get(x.from_member)?.first_name || "?", mine: x.from_member === user.member_id, text: x.text, kind: x.kind, has_image: !!x.has_image, at: x.at };
+  const out = { id: x.id, from_member: x.from_member, from_name: tree.m.get(x.from_member)?.first_name || "?", mine: x.from_member === user.member_id, text: x.text, kind: x.kind, has_image: !!x.has_image, at: x.at,
+    edited: !!x.edited, deleted: !!x.deleted, pinned: !!x.pinned_at };
+  if (x.deleted) { out.text = ""; out.has_image = false; return out; }
+  if (x.reply_to) { const r = db.messages.find((y) => y.id === x.reply_to); if (r) out.reply = { id: r.id, from_name: tree.m.get(r.from_member)?.first_name || "?", mine: r.from_member === user.member_id, text: r.deleted ? "Message supprimé" : (r.text.slice(0, 140) || (r.has_image ? "📷 Photo" : "📄 Document")) }; }
   if (x.kind === "birth") { const b = tree.m.get(x.member_id); if (b) out.baby = { id: b.id, first_name: b.first_name, birth_date: b.birth_date, sex: b.sex, parents: [...tree.parents(b.id)].map((i) => tree.m.get(i)?.first_name) }; }
   if (x.kind === "request" || x.kind === "answer") {
     const r = db.requests.find((y) => y.id === x.request_id);
@@ -1214,6 +1217,16 @@ export async function handle(method, url, body) {
     const msg = db.messages.find((x) => x.id === Number(m[2]) && x.chat === m[1]); if (!msg) fail(404, "Image introuvable");
     return (await getFile(`msg-${msg.id}`)) || fail(404, "Image introuvable");
   }
+  if (R(/^\/api\/chats\/([\w:-]+)\/messages\/(\d+)(?:\/(pin|report))?$/)) {
+    const key = m[1], id = Number(m[2]), act = m[3];
+    if (!chatInfo(key, user, tree)) fail(404, "Discussion introuvable");
+    const x = db.messages.find((y) => y.id === id && y.chat === key && !y.deleted); if (!x) fail(404, "Message introuvable");
+    const stamp = () => { x.changed_at = new Date().toISOString(); };
+    if (act === "pin") { x.pinned_at = body.pinned ? new Date().toISOString() : ""; stamp(); save(); return { ok: true }; }
+    if (act === "report") return { ok: true };
+    if (method === "PUT") { if (x.from_member !== user.member_id) fail(403, "Vous ne pouvez modifier que vos propres messages."); x.text = String(body.text || "").trim(); x.edited = 1; stamp(); save(); return { ok: true }; }
+    if (method === "DELETE") { if (x.from_member !== user.member_id && !user.is_admin) fail(403, "Vous ne pouvez supprimer que vos propres messages."); Object.assign(x, { text: "", has_image: false, doc_id: null, deleted: 1, pinned_at: "" }); stamp(); save(); return { ok: true }; }
+  }
   if (R(/^\/api\/chats\/([\w:-]+)$/)) {
     const key = m[1]; const c = chatInfo(key, user, tree); if (!c) fail(404, "Discussion introuvable");
     if (method === "GET") {
@@ -1222,7 +1235,11 @@ export async function handle(method, url, body) {
       const rd = db.reads.find((r) => r.member_id === user.member_id && r.chat === key);
       if (rd) rd.last = last; else db.reads.push({ member_id: user.member_id, chat: key, last });
       save();
-      return { key, name: c.name, kind: c.kind, members: [...c.members], messages: msgs.map((x) => messagePublic(x, user, tree)) };
+      const all = db.messages.filter((x) => x.chat === key);
+      const rev = all.map((x) => x.changed_at || "").sort().pop() || "";
+      const pinned = all.filter((x) => x.pinned_at && !x.deleted).sort((a, b) => (b.pinned_at > a.pinned_at ? 1 : -1)).slice(0, 3)
+        .map((p) => ({ id: p.id, from_name: tree.m.get(p.from_member)?.first_name || "?", text: p.text.slice(0, 140) || (p.has_image ? "📷 Photo" : "📄 Document") }));
+      return { key, name: c.name, kind: c.kind, members: [...c.members], rev, pinned, messages: msgs.map((x) => messagePublic(x, user, tree)) };
     }
     if (method === "POST") {
       const g = (k) => (body instanceof FormData ? body.get(k) : body[k]);
@@ -1233,7 +1250,9 @@ export async function handle(method, url, body) {
       if (docId) { const d = db.docs.find((x) => x.id === docId); if (!d || !canView(user, d, tree)) fail(404, "Document introuvable"); }
       const id = nextId("messages");
       if (img && img.size) await putFile(`msg-${id}`, await toJpeg(img, 1600));
-      db.messages.push({ id, chat: key, from_member: user.member_id, text, kind: "text", doc_id: docId, has_image: !!(img && img.size), at: nowS() });
+      const rt = Number(g("reply_to")) || null;
+      db.messages.push({ id, chat: key, from_member: user.member_id, text, kind: "text", doc_id: docId, has_image: !!(img && img.size), at: nowS(),
+        reply_to: rt && db.messages.some((y) => y.id === rt && y.chat === key) ? rt : null });
       const rd = db.reads.find((r) => r.member_id === user.member_id && r.chat === key);
       if (rd) rd.last = id; else db.reads.push({ member_id: user.member_id, chat: key, last: id });
       save(); return { id };

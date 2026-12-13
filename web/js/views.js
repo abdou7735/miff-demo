@@ -1956,13 +1956,88 @@ export async function viewChat(key) {
           h("a", { href: `#/personne/${m.baby.id}`, class: "linkbtn" }, "Voir dans l'arbre")),
         h("div", { class: "bmeta" }, `Annoncé par ${m.from_name} · ${timeShort(m.at)}`));
     }
-    return h("div", { class: `msg ${m.mine ? "mine" : ""}` },
+    if (m.deleted) return h("div", { class: `msg gone ${m.mine ? "mine" : ""}`, "data-id": m.id },
+      h("span", { class: "txt" }, m.mine ? "Vous avez supprimé ce message" : "Message supprimé"), h("small", { class: "time" }, timeShort(m.at)));
+    return gestures(m, h("div", { class: `msg ${m.mine ? "mine" : ""} ${m.pinned ? "pinned" : ""}`, "data-id": m.id },
       !m.mine && data.kind !== "dm" ? h("small", { class: "who" }, m.from_name) : null,
+      m.reply ? h("button", { class: "quote", type: "button", onclick: (e) => { e.stopPropagation(); jumpTo(m.reply.id); } },
+        h("b", {}, m.reply.mine ? "Vous" : m.reply.from_name), h("span", {}, m.reply.text)) : null,
       m.has_image ? apiImg(`/api/chats/${encodeURIComponent(key)}/image/${m.id}`, { alt: "Photo", class: "mphoto" }) : null,
-      m.doc ? h("a", { class: "mdoc", href: `#/document/${m.doc.id}` }, h("span", { class: `ic ${m.doc.locked ? "lock" : ""}` }, m.doc.locked ? icon("lock") : "PDF"), h("span", {}, m.doc.title, h("small", {}, m.doc.locked ? "Privé, touchez pour demander l'accès" : "Ouvrir le document"))) : null,
+      m.doc ? h("a", { class: "mdoc", href: `#/document/${m.doc.id}`, onclick: (e) => { e.preventDefault(); docSheet(m.doc.id); } }, h("span", { class: `ic ${m.doc.locked ? "lock" : ""}` }, m.doc.locked ? icon("lock") : "PDF"), h("span", {}, m.doc.title, h("small", {}, m.doc.locked ? "Privé, touchez pour demander l'accès" : "Ouvrir le document"))) : null,
       m.text ? h("span", { class: "txt" }, m.text) : null,
-      h("small", { class: "time" }, timeShort(m.at)));
+      h("small", { class: "time" }, (m.pinned ? "📌 " : "") + (m.edited ? "modifié · " : "") + timeShort(m.at))));
   };
+  // Glisser un message vers la droite : y répondre. Rester appuyé : le menu (répondre, copier, modifier…).
+  const byId = new Map();
+  function gestures(m, el) {
+    byId.set(m.id, m);
+    let x0 = 0, y0 = 0, dx = 0, timer = 0, moved = false, swiping = false;
+    el.addEventListener("touchstart", (e) => {
+      const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; moved = false; swiping = false;
+      timer = setTimeout(() => { if (!moved) { try { navigator.vibrate?.(15); } catch {} msgMenu(m); } }, 480);
+    }, { passive: true });
+    el.addEventListener("touchmove", (e) => {
+      const t = e.touches[0], ddx = t.clientX - x0, ddy = t.clientY - y0;
+      if (Math.abs(ddx) > 8 || Math.abs(ddy) > 8) { moved = true; clearTimeout(timer); }
+      if (!swiping && ddx > 12 && Math.abs(ddx) > Math.abs(ddy) * 1.5) swiping = true;
+      if (swiping) { dx = Math.max(0, Math.min(ddx, 90)); el.style.transform = `translateX(${dx}px)`; el.classList.toggle("swipeok", dx > 60); }
+    }, { passive: true });
+    const end = () => {
+      clearTimeout(timer);
+      if (swiping) { el.style.transition = "transform .2s"; el.style.transform = ""; setTimeout(() => { el.style.transition = ""; }, 220); el.classList.remove("swipeok"); if (dx > 60) setReply(m); }
+      swiping = false;
+    };
+    el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); msgMenu(m); });
+    return el;
+  }
+  function jumpTo(id) {
+    const el = list.querySelector(`[data-id="${id}"]`);
+    if (!el) return toast("Ce message est trop ancien pour être affiché.");
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  }
+  const preview = (m) => m.text || (m.has_image ? "📷 Photo" : m.doc ? "📄 " + m.doc.title : "");
+  let replyTo = null;
+  const replyBar = h("div", { class: "replybar", hidden: true });
+  function setReply(m) {
+    replyTo = m;
+    replyBar.replaceChildren(h("div", { class: "rb-txt" }, h("b", {}, m ? (m.mine ? "Répondre à vous-même" : `Répondre à ${m.from_name}`) : ""), h("span", {}, m ? preview(m) : "")),
+      h("button", { class: "rb-x", type: "button", "aria-label": "Annuler la réponse", onclick: () => setReply(null) }, "✕"));
+    replyBar.hidden = !m;
+    if (m) text.focus();
+  }
+  function msgMenu(m) {
+    const items = [
+      ["↩️", "Répondre", () => setReply(m)],
+      preview(m) && m.text ? ["📋", "Copier", async () => { try { await navigator.clipboard.writeText(m.text); toast("Copié"); } catch { toast("Impossible de copier ici"); } }] : null,
+      m.mine && m.kind === "text" && !m.doc ? ["✏️", "Modifier", () => editMsg(m)] : null,
+      ["📌", m.pinned ? "Désépingler" : "Épingler", async () => { await api.post(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}/pin`, { pinned: !m.pinned }); toast(m.pinned ? "Désépinglé" : "Épinglé"); reload(); }],
+      !m.mine ? ["🚩", "Signaler", () => reportMsg(m)] : null,
+      m.mine || state.me.is_admin ? ["🗑", "Supprimer", async () => {
+        if (!await ask("Supprimer ce message pour tout le monde ?")) return;
+        const el = list.querySelector(`[data-id="${m.id}"]`); el?.classList.add("gone");
+        try { await api.del(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}`); reload(); } catch (x) { el?.classList.remove("gone"); toast(x.message); }
+      }, true] : null,
+    ].filter(Boolean);
+    const close = sheet(h("div", { class: "msgprev" }, preview(m)), h("div", { class: "menulist" }, items.map(([ic, label, fn, danger]) =>
+      h("button", { class: `menuitem ${danger ? "danger" : ""}`, onclick: () => { close(); fn(); } }, h("span", { class: "mi" }, ic), label))));
+  }
+  function editMsg(m) {
+    const t = h("textarea", { class: "field", rows: 3 }); t.value = m.text;
+    const close = sheet(h("h2", {}, "Modifier le message"), t,
+      h("button", { class: "btn", onclick: async () => {
+        try { await api.put(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}`, { text: t.value }); close(); toast("Message modifié"); reload(); } catch (x) { toast(x.message); }
+      } }, "Enregistrer"));
+    setTimeout(() => t.focus(), 250);
+  }
+  function reportMsg(m) {
+    const t = h("textarea", { class: "field", rows: 2, placeholder: "Pourquoi ? (facultatif)" });
+    const close = sheet(h("h2", {}, "Signaler ce message"), h("p", { class: "small muted" }, "Les chefs de famille seront prévenus."), t,
+      h("button", { class: "btn", onclick: async () => {
+        try { await api.post(`/api/chats/${encodeURIComponent(key)}/messages/${m.id}/report`, { reason: t.value }); close(); toast("Merci, c'est signalé."); } catch (x) { toast(x.message); }
+      } }, "Signaler"));
+  }
   const toBottom = () => { window.scrollTo(0, document.body.scrollHeight); list.scrollTop = list.scrollHeight; };
   const paint = (msgs) => {
     const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80 || list.scrollTop + list.clientHeight >= list.scrollHeight - 80;
@@ -1972,13 +2047,31 @@ export async function viewChat(key) {
     if (atBottom || !paint.done) requestAnimationFrame(toBottom);
     paint.done = true;
   };
-  const reload = async () => { const d = await api.get(`/api/chats/${encodeURIComponent(key)}`); list.replaceChildren(); lastId = 0; paint(d.messages); refreshBadges(); };
+  let rev = data.rev || "";
+  const pinBar = h("div", { class: "pinbar", hidden: true });
+  const showPins = (pins) => {
+    pinBar.hidden = !pins?.length;
+    pinBar.replaceChildren(...(pins || []).slice(0, 1).map((p) => h("button", { type: "button", onclick: () => jumpTo(p.id) },
+      h("span", { class: "pb-ico" }, "📌"), h("span", { class: "pb-txt" }, h("b", {}, p.from_name), " ", p.text), pins.length > 1 ? h("small", {}, `+${pins.length - 1}`) : null)));
+  };
+  const reload = async () => {
+    const d = await api.get(`/api/chats/${encodeURIComponent(key)}`);
+    const keep = list.scrollTop, keepWin = window.scrollY;
+    const done = paint.done; list.replaceChildren(); lastId = 0; paint.done = false; paint(d.messages); paint.done = done;
+    rev = d.rev || ""; showPins(d.pinned); refreshBadges();
+    if (done) { list.scrollTop = keep; window.scrollTo(0, keepWin); }
+  };
+  showPins(data.pinned);
   if (!data.messages.length) list.append(h("div", { class: "empty" }, "Pas encore de message. Dites bonjour !"));
   paint(data.messages);
   clearInterval(chatTimer);
   chatTimer = setInterval(async () => {
     if (!location.hash.startsWith(`#/chat/${key}`)) { clearInterval(chatTimer); return; }
-    try { const d = await api.get(`/api/chats/${encodeURIComponent(key)}`); if (d.messages.some((m) => m.id > lastId)) { list.querySelector(".empty")?.remove(); paint(d.messages); } } catch {}
+    try {
+      const d = await api.get(`/api/chats/${encodeURIComponent(key)}`);
+      if ((d.rev || "") !== rev) { const fresh = d.messages.some((m) => m.id > lastId && !m.mine); await reload(); if (fresh) chime("in"); }
+      else if (d.messages.some((m) => m.id > lastId)) { list.querySelector(".empty")?.remove(); paint(d.messages); }
+    } catch {}
   }, 4000);
 
   const text = h("textarea", { class: "field", rows: 1, placeholder: "Message", "aria-label": "Votre message", onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 700) { e.preventDefault(); send(); } } });
@@ -1990,9 +2083,11 @@ export async function viewChat(key) {
     fd.append("text", file || docId ? "" : text.value);
     if (file) fd.append("image", file);
     if (docId) fd.append("doc_id", docId);
+    if (replyTo) fd.append("reply_to", String(replyTo.id));
     try {
       await api.form(`/api/chats/${encodeURIComponent(key)}`, fd);
       chime("out");
+      setReply(null);
       if (!file && !docId) text.value = "";
       img.value = "";
       const d = await api.get(`/api/chats/${encodeURIComponent(key)}`); list.querySelector(".empty")?.remove(); paint(d.messages);
@@ -2012,13 +2107,25 @@ export async function viewChat(key) {
     h("div", { class: "chathead" }, data.kind === "dm" ? av(M(data.members.find((i) => i !== state.me.member.id))) : h("span", { class: "av grp" }, data.kind === "family" ? "🏠" : "💬"),
       h("div", { style: "flex:1" }, h("h2", {}, data.name), h("div", { class: "small muted" }, data.kind === "dm" ? "Conversation privée" : `${names.length} personnes`)),
       data.kind === "family" ? h("button", { class: "chatadd", "aria-label": "Ajouter un membre à la famille", title: "Ajouter un membre à la famille", onclick: () => addMemberSheet() }, "+") : null),
+    pinBar,
     list,
-    h("div", { class: "composer" },
+    h("div", { class: "composer" }, replyBar,
       h("button", { class: "cbtn", "aria-label": "Envoyer une photo", onclick: () => img.click() }, "📷"),
       h("button", { class: "cbtn", "aria-label": "Partager un document", onclick: shareDoc }, "📄"),
       text, img,
       h("button", { class: "cbtn send", "aria-label": "Envoyer", onclick: () => send() }, "➤")),
   ];
+}
+
+// Document touché dans le chat : il s'ouvre par le bas, sans quitter la discussion.
+export async function docSheet(id) {
+  const body = h("div", { class: "docsheet" }, h("div", { class: "spinner" }));
+  const close = sheet(h("div", { class: "row", style: "justify-content:space-between;align-items:center;margin:0 34px 8px 0" },
+      h("b", {}, "Aperçu du document"),
+      h("a", { class: "linkbtn", href: `#/document/${id}`, onclick: () => close() }, "Voir plus ›")), body);
+  try { body.replaceChildren(...[await viewDocument(id)].flat(Infinity).filter(Boolean)); }
+  catch (e) { body.replaceChildren(errBox(e)); }
+  body.querySelector(".crumb")?.remove();
 }
 
 // ================================================================ Automatisations
