@@ -187,5 +187,12 @@ document.addEventListener("focusin", (e) => {
   setTimeout(() => { fitViewport(); msgsToBottom(); }, 300);
 });
 document.addEventListener("focusout", (e) => {
-  if (e.target.closest?.(".composer")) setTimeout(() => { if (!document.activeElement?.closest?.(".composer")) document.body.classList.remove("kb"); }, 100);
+  if (e.target.closest?.(".composer")) setTimeout(() => {
+    if (document.activeElement?.closest?.(".composer") || !document.body.classList.contains("kb")) return;
+    // On garde la même position dans la discussion en quittant le mode clavier.
+    const l = document.querySelector("main>.msgs");
+    const bottom = l ? l.scrollHeight - l.scrollTop - l.clientHeight : 0;
+    document.body.classList.remove("kb");
+    window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight - bottom));
+  }, 100);
 });

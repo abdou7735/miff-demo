@@ -190,6 +190,9 @@ const P = {
   image: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01",
   expand: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+  reply: "M9 15 4 10l5-5M4 10h10a6 6 0 0 1 6 6v3",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  pin: "M9 4h6l-1 6 4 4H6l4-4zM12 14v7",
 };
 export function icon(name) {
   return s("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
