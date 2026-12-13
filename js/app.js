@@ -1,9 +1,11 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797159932";
-import { errBox, h, icon, initials } from "./ui.js?v=1797159932";
-import * as V from "./views.js?v=1797159932";
-import { lockAtStart } from "./lock.js?v=1797159932";
-import { checkShared } from "./share.js?v=1797159932";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797160220";
+import { errBox, h, icon, initials } from "./ui.js?v=1797160220";
+import * as V from "./views.js?v=1797160220";
+import { lockAtStart } from "./lock.js?v=1797160220";
+import { checkShared } from "./share.js?v=1797160220";
+import { startPush } from "./push.js?v=1797160220";
+let pushStarted = false;
 
 const app = document.getElementById("app");
 
@@ -66,7 +68,7 @@ async function route() {
   if (join) { app.replaceChildren(await V.viewJoin(join[1] || "")); return; }
 
   if (!V.state.me) {
-    try { V.state.me = await api.get("/api/me"); }
+    try { V.state.me = await api.get("/api/me"); if (!pushStarted) { pushStarted = true; setTimeout(() => startPush(), 1500); } }
     catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         const st = await api.get("/api/setup").catch(() => ({ needs_setup: false }));
