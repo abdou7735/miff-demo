@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797157352";
-import { openScanner } from "./scanner.js?v=1797157352";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797157352";
-import { drawTree, familyView } from "./tree.js?v=1797157352";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797157352";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797157352";
+import { api } from "./api.js?v=1797157742";
+import { openScanner } from "./scanner.js?v=1797157742";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797157742";
+import { drawTree, familyView } from "./tree.js?v=1797157742";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797157742";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797157742";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -157,14 +157,58 @@ export function viewLogin() {
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
     h("h1", {}, "Bienvenue sur MemoDoc"),
     h("p", {}, "Les papiers de la famille, rangés. Et aussi l'arbre et les nouvelles de chacun, au même endroit."),
-    h("label", { class: "lbl", for: "u" }, "Identifiant"), u,
+    h("label", { class: "lbl", for: "u" }, "Identifiant, e-mail ou numéro"), u,
     h("label", { class: "lbl", for: "p" }, "Mot de passe"), p, codeBox,
     err, h("button", { class: "btn", type: "submit" }, "Se connecter"),
+    codeLoginBtn(u, err),
     h("button", { type: "button", class: "linkbtn", onclick: () => forgotSheet(u.value) }, "Mot de passe oublié ?"),
     NATIVE ? h("p", { class: "small muted", style: "margin-top:14px" }, "Serveur : ", server.url, " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); localStorage.setItem("miff-server", ""); location.reload(); } }, "changer")) : null,
     DEMO ? h("div", { class: "hint" }, "Démonstration : identifiant ", h("b", {}, "ambdoulhafour"), " (ou youssra, ibrahim, ines), mot de passe ", h("b", {}, "demo1234"), ".")
       : null,
     h("a", { class: "btn ghost", href: "#/rejoindre", style: "margin-top:14px" }, "J'ai un code famille"));
+}
+
+// « Recevoir un code » : on tape son e-mail (ou son numéro), on reçoit un code à 6 chiffres, et on entre sans mot de passe.
+function codeLoginBtn(u, err) {
+  const btn = h("button", { type: "button", class: "btn sec", hidden: true, style: "margin-top:10px" }, "📩 Recevoir un code par e-mail");
+  api.get("/api/login/methods").then((m) => {
+    if (!m.email && !m.phone) return;
+    btn.hidden = false;
+    btn.textContent = m.email && m.phone ? "Recevoir un code (e-mail ou SMS)" : m.email ? "Recevoir un code par e-mail" : "Recevoir un code par SMS";
+  }).catch(() => {});
+  btn.onclick = async () => {
+    err.replaceChildren();
+    const login = u.value.trim();
+    if (!/@/.test(login) && login.replace(/\D/g, "").length < 8) {
+      err.replaceChildren(h("div", { class: "hint" }, "Tapez d'abord votre adresse e-mail (ou votre numéro) dans la première case, puis touchez « Recevoir un code »."));
+      u.focus(); return;
+    }
+    try { await api.post("/api/login/code", { login }); } catch (x) { err.replaceChildren(errBox(x)); return; }
+    codeStep(login);
+  };
+  return btn;
+}
+function codeStep(login) {
+  const err = h("div");
+  const code = h("input", { class: "field", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "123 456", id: "c6" });
+  const totp = h("input", { class: "field", inputmode: "numeric", placeholder: "123 456" });
+  const totpBox = h("div", { hidden: true }, h("label", { class: "lbl" }, "Code de l'appli d'authentification"), totp);
+  const go = async (e) => {
+    e.preventDefault(); err.replaceChildren();
+    try { await api.post("/api/login/code/verify", { login, code: code.value, totp: totp.value }); location.hash = "#/arbre"; location.reload(); }
+    catch (x) { if (x.status === 428) { totpBox.hidden = false; totp.focus(); } err.replaceChildren(errBox(x)); }
+  };
+  const again = h("button", { type: "button", class: "linkbtn", onclick: async () => {
+    try { await api.post("/api/login/code", { login }); toast("Nouveau code envoyé"); } catch (x) { err.replaceChildren(errBox(x)); } } }, "Renvoyer un code");
+  document.querySelector("#app").replaceChildren(h("form", { class: "login", onsubmit: go },
+    h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
+    h("h1", {}, "Tapez votre code"),
+    h("p", {}, /@/.test(login) ? `Si un compte MemoDoc a l'adresse ${login}, un code à 6 chiffres vient d'y être envoyé. Regardez aussi dans les courriers indésirables.`
+      : `Si un compte MemoDoc a le numéro ${login}, un code à 6 chiffres vient de lui être envoyé.`),
+    h("label", { class: "lbl", for: "c6" }, "Code reçu"), code, totpBox,
+    err, h("button", { class: "btn", type: "submit" }, "Entrer"), again,
+    h("button", { type: "button", class: "btn ghost", style: "margin-top:14px", onclick: () => location.reload() }, "Retour")));
+  setTimeout(() => code.focus(), 100);
 }
 
 export function viewSetup() {
@@ -433,7 +477,15 @@ export async function viewPerson(id) {
     admin && !p.has_account && p.child ? ["🎓", `Créer le compte de ${p.first_name} (il a grandi)`, growUp] : null,
     admin && !p.has_account && !p.child && !p.deceased ? ["🔑", `Créer le compte de ${p.first_name} (identifiant et mot de passe)`, growUp] : null,
     admin && !p.has_account && !p.child && !p.deceased ? ["✉️", `Envoyer une invitation à ${p.first_name} (il crée lui-même son compte)`, () => inviteSheet(p)] : null,
-    admin && !p.has_account ? ["🗑", "Retirer de l'arbre", remove, true] : null,
+    admin && p.has_account && p.user_id && !isMe ? ["🔑", `Nouveau mot de passe pour ${p.first_name}`, async () => {
+      if (!await ask(`Donner un mot de passe provisoire à ${p.first_name} ? Son ancien mot de passe ne marchera plus.`)) return;
+      try {
+        const r = await api.post(`/api/accounts/${p.user_id}/reset`);
+        sheet(h("h2", {}, "Mot de passe provisoire"), h("p", {}, `Donnez-les à ${p.first_name}. Il changera le mot de passe dans ses réglages.`),
+          h("div", { class: "linkbox" }, `Identifiant : ${p.username}`), h("div", { class: "linkbox", style: "margin-top:8px;user-select:all" }, `Mot de passe : ${r.temporary_password}`));
+      } catch (x) { toast(x.message); }
+    }] : null,
+    admin && !isMe ? ["🗑", p.has_account ? "Supprimer ce profil (doublon…)" : "Retirer de l'arbre", () => deleteProfileSheet(p), true] : null,
   ].filter(Boolean);
   const tile = (ic, label, fn) => h("button", { class: "acttile", onclick: fn }, h("span", { class: "ai" }, ic), h("span", {}, label));
   const actions = [h("div", { class: "acttiles" },
@@ -678,6 +730,33 @@ function docsByFolder(docs) {
       h("summary", { class: "frow" }, folderIcon(i), h("span", {}, h("b", {}, name),
         h("small", {}, [...new Set(ds.map((d) => d.folder_name).filter((n) => n && n !== name))].join(", "))), h("em", {}, ds.length)),
       h("div", { class: "fgroupdocs" }, ds.map(docRow)))));
+}
+
+// Supprimer une fiche, par exemple quelqu'un qui s'est inscrit deux fois. On choisit la bonne fiche à garder :
+// ses documents, ses informations (et son compte, si la bonne fiche n'en a pas) y passent.
+async function deleteProfileSheet(p) {
+  await loadMembers();
+  let info;
+  try { info = await api.get(`/api/members/${p.id}/delete-info`); } catch (x) { toast(x.message); return; }
+  const same = (m) => m.first_name.trim().toLowerCase() === p.first_name.trim().toLowerCase();
+  const others = state.members.filter((m) => m.id !== p.id).sort((a, b) => same(b) - same(a) || a.first_name.localeCompare(b.first_name));
+  const keep = h("select", { class: "field" }, h("option", { value: "" }, "Aucune : tout supprimer avec cette fiche"),
+    others.map((m) => h("option", { value: m.id, selected: same(m) && others.filter(same).length === 1 }, `${fullName(m)}${m.has_account ? " (a un compte)" : ""}`)));
+  const what = [info.has_account ? `son compte (identifiant ${info.username})` : null, info.docs_about + info.docs_owned ? `${info.docs_about + info.docs_owned} document(s)` : null,
+    info.infos ? `${info.infos} information(s)` : null].filter(Boolean);
+  const err = h("div");
+  const close = sheet(h("h2", {}, `Supprimer la fiche de ${p.first_name}`),
+    h("p", { class: "small" }, what.length ? `Cette fiche a : ${what.join(", ")}.` : "Cette fiche n'a ni compte, ni document."),
+    h("label", { class: "lbl" }, "C'est un doublon de… (la bonne fiche, qu'on garde)"), keep,
+    h("p", { class: "small muted" }, "Si vous choisissez la bonne fiche, tout ce qui est ci-dessus y passe, ainsi que les liens de famille qui lui manquent. Sinon, tout est effacé."),
+    err,
+    h("button", { class: "btn danger", onclick: async () => {
+      const into = Number(keep.value) || null;
+      if (!await ask(into ? `Supprimer cette fiche et tout reporter sur ${fullName(others.find((m) => m.id === into))} ?` : `Supprimer la fiche de ${p.first_name} et tout ce qu'elle contient ? On ne peut pas revenir en arrière.`)) return;
+      try { await api.del(`/api/members/${p.id}${into ? `?into=${into}` : ""}`); close(); toast("Fiche supprimée"); state.members = null; location.hash = into ? `#/personne/${into}` : "#/arbre"; }
+      catch (x) { err.replaceChildren(errBox(x)); }
+    } }, "Supprimer cette fiche"),
+    h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
 }
 
 // Corriger la place d'une personne dans l'arbre (ex. ajoutée comme mère alors que c'est l'épouse).
@@ -2101,7 +2180,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797157352")).default;
+  const qrcode = (await import("./qrcode.js?v=1797157742")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

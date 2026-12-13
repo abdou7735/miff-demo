@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797157352";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797157352";
-import { makeSeedPages, SEED } from "./seed.js?v=1797157352";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797157742";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797157742";
+import { makeSeedPages, SEED } from "./seed.js?v=1797157742";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -928,6 +928,12 @@ export async function handle(method, url, body) {
     if (method === "PUT") { Object.assign(i, clean()); save(); return out(i); }
     if (method === "DELETE") { db.infos = db.infos.filter((y) => y !== i); save(); return { ok: true }; }
   }
+  if (R(/^\/api\/members\/(\d+)\/delete-info$/)) {
+    const id = Number(m[1]); const du = db.users.find((u) => u.member_id === id);
+    return { has_account: !!du, username: du?.username || "", docs_about: db.docs.filter((d) => d.person_id === id).length,
+      docs_owned: du ? db.docs.filter((d) => d.owner_user_id === du.id).length : 0, infos: (db.infos || []).filter((i) => i.member_id === id).length };
+  }
+  if (path === "/api/login/methods") return { email: false, phone: false };
   if (R(/^\/api\/members\/(\d+)$/)) {
     const id = Number(m[1]); const x = db.members.find((y) => y.id === id); if (!x) fail(404, "Personne introuvable");
     if (method === "GET") {
@@ -935,7 +941,8 @@ export async function handle(method, url, body) {
       const docs = db.docs.filter((d) => d.person_id === id && (canView(user, d, tree) || (!d.hidden && !isChild(x)))).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((d) => canView(user, d, tree) ? docPublic(d, user) : lockedPublic(d, user));
       return { ...memberPublic(x, tree, user.member_id, gens, accs, user), parents: [...tree.parents(id)], children: [...tree.children(id)], siblings: [...tree.siblings(id)], documents: docs,
         can_edit: seesAll(user, x, tree, accs),
-        username: id === user.member_id || user.is_admin ? db.users.find((u) => u.member_id === id)?.username : undefined };
+        username: id === user.member_id || user.is_admin ? db.users.find((u) => u.member_id === id)?.username : undefined,
+        user_id: user.is_admin ? db.users.find((u) => u.member_id === id)?.id : undefined };
     }
     if (method === "PATCH") {
       if (!seesAll(user, x, tree, accs)) fail(403, "Seule cette personne, ceux qui s'en occupent ou l'administrateur peuvent modifier sa fiche.");
@@ -948,7 +955,18 @@ export async function handle(method, url, body) {
     }
     if (method === "DELETE") {
       if (!user.is_admin) fail(403, "Réservé à l'administrateur");
-      if (accs.has(id)) fail(400, "Cette personne a un compte : on ne peut pas la retirer de l'arbre.");
+      if (id === user.member_id) fail(400, "Vous ne pouvez pas supprimer votre propre fiche.");
+      const into = Number(q.get("into")) || null;
+      const du = db.users.find((u) => u.member_id === id);
+      if (into) {
+        for (const d of db.docs) if (d.person_id === id) d.person_id = into;
+        for (const i of db.infos || []) if (i.member_id === id) i.member_id = into;
+        const keep = db.users.find((u) => u.member_id === into);
+        if (du && keep) { for (const d of db.docs) if (d.owner_user_id === du.id) d.owner_user_id = keep.id; for (const i of db.infos || []) if (i.user_id === du.id) i.user_id = keep.id; }
+        else if (du) du.member_id = into;
+        for (const y of db.members) { if (y.father_id === id) y.father_id = into; if (y.mother_id === id) y.mother_id = into; }
+      }
+      if (du && du.member_id === id) { db.users = db.users.filter((u) => u !== du); db.docs = db.docs.filter((d) => d.owner_user_id !== du.id); }
       db.members = db.members.filter((y) => y.id !== id);
       for (const y of db.members) { if (y.father_id === id) y.father_id = null; if (y.mother_id === id) y.mother_id = null; }
       db.unions = db.unions.filter((un) => un.a_id !== id && un.b_id !== id); save(); return { ok: true };
