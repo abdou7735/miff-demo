@@ -7,7 +7,7 @@ const cap = window.Capacitor;
 let plugin = null, started = false;
 
 function P() {
-  if (!plugin && NATIVE && cap?.registerPlugin && cap.getPlatform?.() === "ios") plugin = cap.registerPlugin("PushNotifications");
+  if (!plugin && NATIVE && cap?.registerPlugin && cap.getPlatform?.() === "ios" && cap.isPluginAvailable?.("PushNotifications") !== false) plugin = cap.registerPlugin("PushNotifications");
   return plugin;
 }
 

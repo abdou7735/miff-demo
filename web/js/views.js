@@ -1805,7 +1805,26 @@ export async function refreshBadges() {
     if (!state.members.length && state.me) await loadMembers().catch(() => {});
     b.notifs = (b.notifs || 0) + birthdaysToday();
     document.querySelectorAll("[data-badge]").forEach((el) => { const n = b[el.dataset.badge] || 0; el.textContent = n > 9 ? "9+" : n; el.hidden = !n; });
+    const n = b.chats || 0;
+    if (n > lastChats && !document.hidden) showMessageBanner().catch(() => {});
+    lastChats = n;
   } catch {}
+}
+
+// Nouveau message : un bandeau en haut de l'écran, même sans les notifications du téléphone.
+let lastChats = 0, bannerTimer = 0;
+async function showMessageBanner() {
+  const chats = await api.get("/api/chats");
+  const c = chats.find((x) => x.unread > 0 && location.hash !== "#/chat/" + x.key);
+  if (!c) return;
+  document.querySelector(".msgbanner")?.remove();
+  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 250); };
+  const el = h("a", { class: "msgbanner", href: "#/chat/" + c.key, onclick: () => close() },
+    h("span", { class: "mb-ico" }, icon("chat")),
+    h("span", { class: "mb-txt" }, h("b", {}, c.unread > 1 ? `${c.name} · ${c.unread} nouveaux messages` : c.name), h("span", {}, c.last_text || "Nouveau message")));
+  document.body.append(el);
+  try { navigator.vibrate?.(60); } catch {}
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(close, 6000);
 }
 
 // ================================================================ Naissance
