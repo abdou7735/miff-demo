@@ -934,7 +934,8 @@ export async function handle(method, url, body) {
       const gens = tree.generations();
       const docs = db.docs.filter((d) => d.person_id === id && (canView(user, d, tree) || (!d.hidden && !isChild(x)))).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((d) => canView(user, d, tree) ? docPublic(d, user) : lockedPublic(d, user));
       return { ...memberPublic(x, tree, user.member_id, gens, accs, user), parents: [...tree.parents(id)], children: [...tree.children(id)], siblings: [...tree.siblings(id)], documents: docs,
-        can_edit: seesAll(user, x, tree, accs) };
+        can_edit: seesAll(user, x, tree, accs),
+        username: id === user.member_id || user.is_admin ? db.users.find((u) => u.member_id === id)?.username : undefined };
     }
     if (method === "PATCH") {
       if (!seesAll(user, x, tree, accs)) fail(403, "Seule cette personne, ceux qui s'en occupent ou l'administrateur peuvent modifier sa fiche.");

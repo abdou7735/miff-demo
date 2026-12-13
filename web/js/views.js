@@ -402,6 +402,7 @@ export async function viewPerson(id) {
   if (p.death_date || p.deceased) infos.push(h("dt", {}, "Décès"), h("dd", {}, frDate(p.death_date) || "Oui"));
   if (p.birth_name) infos.push(h("dt", {}, "Nom de naissance"), h("dd", {}, p.birth_name));
   info("city", "Habite à", p.city);
+  if (p.username) infos.push(h("dt", {}, "Identifiant"), h("dd", {}, h("b", { style: "user-select:all" }, p.username), isMe ? "" : h("small", { class: "muted" }, " · pour se connecter")));
   info("job", "Métier", p.job);
   info("phone", "Téléphone", p.phone && h("a", { href: `tel:${p.phone.replace(/\s/g, "")}` }, p.phone));
   info("email", "E-mail", p.email && h("a", { href: `mailto:${p.email}` }, p.email));
