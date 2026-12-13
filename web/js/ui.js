@@ -4,7 +4,8 @@ export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === "_svg" || v === false || v == null) continue;
-    if (k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(), v);
+    if (k === "onclick" && tag === "button") el.addEventListener("click", busyWrap(el, v));
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === "html") el.innerHTML = v;
     else if (k === "value" && "value" in el) el.value = v;
     else if (k === "checked") el.checked = !!v;
@@ -19,6 +20,26 @@ export function h(tag, attrs = {}, ...kids) {
     else el.append(...withIcons(String(k)));
   }
   return el;
+}
+
+// Conseil « réagis en moins de 400 ms » : un bouton qui lance une action longue réagit tout de suite
+// (il s'enfonce et montre qu'il travaille), et on ne peut pas le toucher deux fois.
+function busyWrap(el, fn) {
+  return (e) => {
+    if (el.classList.contains("busy")) { e.preventDefault(); return; }
+    const r = fn(e);
+    if (r && typeof r.then === "function") {
+      const t = setTimeout(() => el.classList.add("busy"), 120);
+      r.finally(() => { clearTimeout(t); el.classList.remove("busy"); }).catch(() => {});
+    }
+    return r;
+  };
+}
+
+// Conseil « icônes en fondu » : quand un contenu change (icône, valeur cachée/visible), il apparaît en fondu flou.
+export function xfade(el, ...content) {
+  el.replaceChildren(...content.flat().map((c) => (c instanceof Node ? c : document.createTextNode(String(c)))));
+  el.classList.remove("xfade"); void el.offsetWidth; el.classList.add("xfade");
 }
 
 // Les émojis du texte sont remplacés par de vraies icônes, toutes dans le même style (trait fin, couleur du texte).
@@ -80,14 +101,22 @@ export function frDate(iso) {
 }
 
 let toastT;
+const OK_RE = /enregistr|ajout|copi|supprim|renomm|activ|envoy|modifi|cré|partag|mis à jour|changé|déplac|importé|rangé|accept|invit|^c'est fait/i;
+const BAD_RE = /impossible|erreur|échou|refus|introuvable|pas |n'a pas|souci/i;
 export function toast(msg) {
   const t = document.getElementById("toast");
-  t.textContent = msg; t.classList.add("show");
+  const ok = OK_RE.test(msg) && !BAD_RE.test(msg);
+  t.replaceChildren(...(ok ? [s("svg", { class: "tcheck", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "3", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, s("path", { d: "M5 12.5l4.5 4.5L19 7.5" }))] : []), document.createTextNode(msg));
+  t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2800);
 }
 
 export function sheet(...content) {
-  const close = () => wrap.remove();
+  const close = () => {
+    if (wrap.classList.contains("out")) return;
+    wrap.classList.add("out");
+    setTimeout(() => wrap.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
+  };
   const x = h("button", { class: "sheetx", type: "button", "aria-label": "Fermer", onclick: () => close() }, "✕");
   const wrap = h("div", { class: "sheet", onclick: (e) => { if (e.target === wrap) close(); } }, h("div", { role: "dialog" }, x, ...content));
   document.body.append(wrap);

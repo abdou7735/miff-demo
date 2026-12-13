@@ -4,7 +4,7 @@ import { openScanner } from "./scanner.js";
 import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js";
 import { drawTree, familyView } from "./tree.js";
 import { api as _a, DEMO, NATIVE, media, server } from "./api.js";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, years } from "./ui.js";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -476,12 +476,17 @@ function infoRow(i, p, { showPerson = false } = {}) {
   const tel = contact && /^[+\d][\d\s().-]{5,}$/.test(i.value);
   let shown = contact;
   // Toucher la valeur la montre ou la cache ; le reste est dans le menu « ⋯ ».
-  const val = h("button", { class: "infoval", title: "Voir / cacher", onclick: () => { shown = !shown; val.textContent = shown ? i.value : mask(i.value); } }, contact ? i.value : mask(i.value));
+  const val = h("button", { class: "infoval", title: "Voir / cacher", onclick: () => { shown = !shown; xfade(val, shown ? i.value : mask(i.value)); } }, contact ? i.value : mask(i.value));
   const where = [showPerson && i.person_name, ...(i.folders || []).map((f) => `📁 ${f.name}`), i.shared ? "👪 famille" : "🔒 privé"].filter(Boolean).join(" · ");
-  const del = async () => { if (await ask(`Supprimer « ${i.label} » ?`)) { await api.del(`/api/infos/${i.id}`); toast("Information supprimée"); rerender(); } };
+  const del = async () => {
+    if (!(await ask(`Supprimer « ${i.label} » ?`))) return;
+    rowEl?.classList.add("gone");   // disparaît tout de suite, le serveur suit
+    try { await api.del(`/api/infos/${i.id}`); toast("Information supprimée"); } catch (x) { rowEl?.classList.remove("gone"); toast(x.message); return; }
+    rerender();
+  };
   const more = () => {
     const items = [
-      contact ? null : ["👁", shown ? "Cacher" : "Voir", () => { shown = !shown; val.textContent = shown ? i.value : mask(i.value); }],
+      contact ? null : ["👁", shown ? "Cacher" : "Voir", () => { shown = !shown; xfade(val, shown ? i.value : mask(i.value)); }],
       ["📎", "Copier", () => copy(i.value)],
       tel ? ["📲", "Appeler", () => { location.href = `tel:${i.value.replace(/[^\d+]/g, "")}`; }] : null,
       i.mine ? ["✏️", "Modifier", () => infoSheet(p || { id: i.member_id }, i)] : null,
@@ -492,7 +497,8 @@ function infoRow(i, p, { showPerson = false } = {}) {
         h("button", { class: `menuitem ${danger ? "danger" : ""}`, onclick: () => { close(); fn(); } }, h("span", { class: "mi" }, ic), label))),
       h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
   };
-  return h("div", { class: "inforow compact" },
+  let rowEl;
+  return rowEl = h("div", { class: "inforow compact" },
     h("div", { class: "infomain" },
       h("b", {}, contact ? `📇 ${i.label}` : i.label), val,
       h("small", { class: "muted" }, where)),
@@ -563,7 +569,9 @@ async function infoSheet(p, i, preset = [], { choosePerson = false } = {}) {
     label.placeholder = contact ? "ex. Comptable, Dr Martin" : "ex. TFN";
     value.placeholder = contact ? "ex. +61 400 000 000" : "Le numéro ou l'information";
     value.inputMode = contact ? "tel" : "text";
-    sugg.replaceChildren(...(contact ? [] : INFO_SUGG).map((t) => h("button", { type: "button", class: "chip", onclick: () => { label.value = t; value.focus(); } }, t)));
+    const chipOf = (t) => h("button", { type: "button", class: "chip", onclick: () => { label.value = t; value.focus(); } }, t);
+    const more = h("button", { type: "button", class: "chip ghostchip", onclick: () => { more.replaceWith(...INFO_SUGG.slice(5).map(chipOf)); } }, "Autres…");
+    sugg.replaceChildren(...(contact ? [] : [...INFO_SUGG.slice(0, 5).map(chipOf), more]));
   };
   refresh();
   const close = sheet(h("form", { onsubmit: async (e) => {

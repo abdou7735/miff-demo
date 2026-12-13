@@ -99,6 +99,9 @@ async function route() {
     if (id !== renderId) return;
     const nodes = [content].flat(Infinity).filter(Boolean);
     const y = window.scrollY;
+    // Conseil « fais glisser l'entrée » : une page nouvelle arrive en douceur ; une page déjà vue (onglets
+    // touchés souvent) s'affiche sans animation (« moins d'animation pour ce qu'on utilise souvent »).
+    if (!cached) main.classList.add("enter");
     main.replaceChildren(...nodes);
     viewCache.set(hash, nodes);
     if (cached) { window.scrollTo(0, y); document.body.classList.toggle("inchat", hash.startsWith("#/chat/")); V.refreshBadges(); return; }
