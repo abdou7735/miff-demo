@@ -164,3 +164,24 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+
+  # Le nouveau build iPhone part tout seul chez les testeurs du groupe « Famille » (avec la revue bêta d'Apple).
+  testeurs:
+    needs: ios
+    runs-on: ubuntu-latest
+    env:
+      HAS_ASC: ${{ secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_ASC == 'true'
+      - name: Envoyer le build au groupe Famille
+        if: env.HAS_ASC == 'true'
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8 }}
+          VERSION: ${{ github.run_number }}
+          ATTENDRE: "45"
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 .github/scripts/distribuer.py
