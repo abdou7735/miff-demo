@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for u in /api/status /api/me /api/setup /; do
+          for u in /api/login/methods /api/setup; do
             curl -s -o /tmp/out -w "$u -> %{http_code} en %{time_total}s\n" -m 30 https://memodoc-production.up.railway.app$u || echo "$u -> échec"
             head -c 300 /tmp/out; echo
           done
