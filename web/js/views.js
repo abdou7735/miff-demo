@@ -1552,7 +1552,7 @@ export async function viewSettings() {
   const out = [
     ...demoBlock,
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
-    h("a", { class: "card autolink", href: "#/contact" }, h("h3", { style: "margin:0" }, "📧 Mon e-mail et mon numéro"),
+    h("a", { class: `card autolink ${me.needs_contact ? "warnbar" : ""}`, href: "#/contact" }, h("h3", { style: "margin:0" }, "📧 Mon e-mail et mon numéro"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Pour vous connecter avec l'un ou l'autre, et retrouver votre compte.")),
     lazy(lockCard()),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
