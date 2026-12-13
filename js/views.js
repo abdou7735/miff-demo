@@ -1,11 +1,11 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797173467";
-import { openScanner } from "./scanner.js?v=1797173467";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797173467";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797173467";
-import { drawTree, familyView } from "./tree.js?v=1797173467";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797173467";
-import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797173467";
+import { api } from "./api.js?v=1797173966";
+import { openScanner } from "./scanner.js?v=1797173966";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797173966";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797173966";
+import { drawTree, familyView } from "./tree.js?v=1797173966";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797173966";
+import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797173966";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -2230,7 +2230,7 @@ export async function viewChat(key) {
   }
   const names = data.members.map((i) => M(i)?.first_name).filter(Boolean);
   return [
-    h("div", { class: "chathead" }, data.kind === "dm" ? av(M(data.members.find((i) => i !== state.me.member.id))) : h("span", { class: "av grp" }, data.kind === "family" ? "🏠" : "💬"),
+    h("div", { class: "chathead" }, h("a", { class: "chatback", href: "#/chat", "aria-label": "Toutes les discussions" }, icon("back")), data.kind === "dm" ? av(M(data.members.find((i) => i !== state.me.member.id))) : h("span", { class: "av grp" }, data.kind === "family" ? "🏠" : "💬"),
       h("div", { style: "flex:1" }, h("h2", {}, data.name), h("div", { class: "small muted" }, data.kind === "dm" ? "Conversation privée" : `${names.length} personnes`)),
       data.kind === "family" ? h("button", { class: "chatadd", "aria-label": "Ajouter un membre à la famille", title: "Ajouter un membre à la famille", onclick: () => addMemberSheet() }, "+") : null),
     pinBar,
@@ -2494,7 +2494,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797173467")).default;
+  const qrcode = (await import("./qrcode.js?v=1797173966")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

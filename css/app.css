@@ -521,10 +521,10 @@ body.kb .tabs{display:none}
 body.kb .composer{bottom:0;padding-bottom:8px}
 /* Discussion + clavier : l'écran = la partie visible au-dessus du clavier (en-tête, messages, barre d'écriture) */
 body.kb.inchat header.top{display:none}
-body.kb.inchat main{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;top:var(--vvtop,0px);height:var(--vvh,100vh);
+body.kb.inchat main{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;top:0;height:var(--vvh,100vh);
   display:flex;flex-direction:column;padding:0 !important;overflow:hidden;z-index:20;background:var(--bg,#fff);box-sizing:border-box}
 body.kb.inchat main>.chathead{position:static;margin:0;flex:none;padding-top:max(10px,env(safe-area-inset-top))}
-body.kb.inchat main>.msgs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 18px}
+body.kb.inchat main>.msgs{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 18px}
 body.kb.inchat main>.composer{position:static;flex:none;margin:0;max-width:none}
 
 /* Chat : répondre, épingler, appui long */
@@ -616,3 +616,25 @@ body.kb.inchat main>.pinbar{position:static;margin:0;flex:none}
 .composer .kbdown{display:none}
 body.kb .composer .kbdown{display:grid;place-items:center;width:36px;min-width:36px;background:none}
 body.kb .composer .kbdown .chev{width:11px;height:11px;border-right:2.5px solid var(--quiet);border-bottom:2.5px solid var(--quiet);transform:translateY(-3px) rotate(45deg)}
+
+/* Jamais de défilement sur le côté dans le chat */
+.msgs{overflow-x:clip}
+html.kb,html.kb body{overflow:hidden;height:100%}
+
+/* Conversation (téléphone) : écran fixe. En haut le nom de la personne (toujours visible), au milieu les messages
+   (seuls à défiler, jamais sur le côté), en bas la barre d'écriture posée au-dessus des onglets. */
+@media (max-width:959px){
+  body.inchat header.top{display:none}
+  html:has(body.inchat),body.inchat{overflow:hidden;height:100%;overscroll-behavior:none}
+  body.inchat main{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;top:0;bottom:var(--tabsH,84px);height:auto;
+    display:flex;flex-direction:column;padding:0 !important;overflow:hidden;background:var(--bg);box-sizing:border-box;z-index:5}
+  body.inchat main>.chathead{position:static;margin:0;flex:none;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 10px 6px;top:auto}
+  body.inchat main>.pinbar{position:static;margin:0;flex:none}
+  body.inchat main>.msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 16px 12px;touch-action:pan-y}
+  body.inchat main>.composer{position:static;flex:none;margin:0 8px 8px;width:auto;max-width:none;bottom:auto}
+  body.inchat.kb main{bottom:auto;height:var(--vvh,100vh)}
+  body.inchat.kb main>.composer{margin:0 8px 6px}
+}
+.chatback{display:grid;place-items:center;width:40px;height:40px;flex:none;color:var(--green);border-radius:50%}
+.chatback svg{width:24px;height:24px}
+@media (min-width:960px){.chatback{display:none}}

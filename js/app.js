@@ -1,10 +1,10 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797173467";
-import { errBox, h, icon, initials, toast } from "./ui.js?v=1797173467";
-import * as V from "./views.js?v=1797173467";
-import { lockAtStart } from "./lock.js?v=1797173467";
-import { checkShared } from "./share.js?v=1797173467";
-import { startPush } from "./push.js?v=1797173467";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797173966";
+import { errBox, h, icon, initials, toast } from "./ui.js?v=1797173966";
+import * as V from "./views.js?v=1797173966";
+import { lockAtStart } from "./lock.js?v=1797173966";
+import { checkShared } from "./share.js?v=1797173966";
+import { startPush } from "./push.js?v=1797173966";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
   if (st !== "denied") return;
@@ -50,7 +50,7 @@ const ROUTES = [
 function tabs(active) {
   const t = (key, label, ic) => h("a", { href: `#/${key}`, class: active === key ? "on" : "", "aria-current": active === key ? "page" : null }, ic, label);
   return h("nav", { class: "tabs", "aria-label": "Navigation" },
-    t("arbre", "Arbre", icon("tree")), t("documents", "Documents", icon("doc")),
+    t("arbre", "Arbre", icon("tree")), t("documents", "Documents", h("span", { class: "tabic" }, icon("doc"), h("i", { class: "dot", "data-badge": "docs", hidden: true }))),
     t("ajouter", "Ajouter", h("span", { class: "plus" }, icon("plus"))),
     t("chat", "Chat", h("span", { class: "tabic" }, icon("chat"), h("i", { class: "dot", "data-badge": "chats", hidden: true }))),
     t("profil", "Mon profil", icon("user")));
@@ -124,6 +124,7 @@ async function route() {
   }
   if (!hash.startsWith("#/chat/")) window.scrollTo(0, 0);
   document.body.classList.toggle("inchat", hash.startsWith("#/chat/"));
+  if (!hash.startsWith("#/chat/")) { document.body.classList.remove("kb"); document.documentElement.classList.remove("kb"); }
   V.refreshBadges();
   if (!warmed) { warmed = true; setTimeout(warmTabs, 800); }
 }
@@ -174,26 +175,35 @@ const vv = window.visualViewport;
 function fitViewport() {
   if (!vv) return;
   document.documentElement.style.setProperty("--vvh", vv.height + "px");
-  document.documentElement.style.setProperty("--vvtop", vv.offsetTop + "px");
+  // Clavier ouvert : l'iPhone essaie de faire glisser la page ; on la garde en place (le chat occupe déjà la partie visible).
+  if (document.body.classList.contains("kb")) {
+    if (window.scrollY || vv.offsetTop) window.scrollTo(0, 0);
+    if (stick) msgsToBottom();
+  }
 }
+// Collé en bas de la discussion tant qu'on ne remonte pas soi-même lire plus haut.
+let stick = true;
+document.addEventListener("scroll", (e) => {
+  const l = e.target;
+  if (l?.classList?.contains("msgs") && document.body.classList.contains("kb")) stick = l.scrollHeight - l.scrollTop - l.clientHeight < 60;
+}, true);
 vv?.addEventListener("resize", fitViewport);
 vv?.addEventListener("scroll", fitViewport);
 const msgsToBottom = () => { const l = document.querySelector("main>.msgs"); if (l) l.scrollTop = l.scrollHeight; };
 document.addEventListener("focusin", (e) => {
   if (!e.target.closest?.(".composer")) return;
+  stick = true;
+  document.body.classList.add("kb"); document.documentElement.classList.add("kb");
   fitViewport();
-  document.body.classList.add("kb");
   msgsToBottom();
   setTimeout(() => { fitViewport(); msgsToBottom(); }, 300);
 });
 document.addEventListener("focusout", (e) => {
   if (e.target.closest?.(".composer")) setTimeout(() => {
     if (document.activeElement?.closest?.(".composer") || !document.body.classList.contains("kb")) return;
-    // On garde la même position dans la discussion en quittant le mode clavier.
-    const l = document.querySelector("main>.msgs");
-    const bottom = l ? l.scrollHeight - l.scrollTop - l.clientHeight : 0;
-    document.body.classList.remove("kb");
-    window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight - bottom));
+    const l = document.querySelector("main>.msgs"), wasBottom = l && l.scrollHeight - l.scrollTop - l.clientHeight < 60;
+    document.body.classList.remove("kb"); document.documentElement.classList.remove("kb");
+    if (wasBottom) { msgsToBottom(); setTimeout(msgsToBottom, 150); setTimeout(msgsToBottom, 400); }
   }, 100);
 });
 
