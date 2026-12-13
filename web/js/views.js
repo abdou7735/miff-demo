@@ -455,9 +455,14 @@ export async function viewPerson(id) {
     lazy(infosPart(p, isMe)),
     !p.can_edit && p.hidden_count ? h("p", { class: "muted small" }, `🔒 ${p.first_name} garde ${p.hidden_count > 1 ? p.hidden_count + " infos" : "une info"} pour ${p.sex === "F" ? "elle" : "lui"}.`) : null,
     h("h2", {}, isMe ? "Mes documents" : `Documents de ${p.first_name}`),
-    isMe ? recentPart(p.documents) : null,
-    isMe && p.documents.length ? h("h3", { style: "margin:16px 0 8px" }, "📁 Par dossier") : null,
-    p.documents.length ? docsByFolder(p.documents) : h("div", { class: "hint" }, "Aucun document visible pour vous."),
+    (() => {
+      const normal = h("div", {}, isMe ? recentPart(p.documents) : null,
+        isMe && p.documents.length ? h("h3", { style: "margin:16px 0 8px" }, "📁 Par dossier") : null,
+        p.documents.length ? docsByFolder(p.documents) : h("div", { class: "hint" }, "Aucun document visible pour vous."));
+      const sb = searchBar({ person: p.id, placeholder: isMe ? "Chercher dans mes documents et infos" : `Chercher chez ${p.first_name}`,
+        onQuery: (on) => { normal.hidden = on; } });
+      return [sb.bar, sb.results, normal];
+    })(),
     h("h2", {}, "Sa famille"),
     h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" },
       rel("Parents", p.parents), rel(p.spouses.length > 1 ? "Conjoints" : "Conjoint", p.spouses), rel("Frères et sœurs", p.siblings), rel("Enfants", p.children)),
@@ -611,6 +616,52 @@ function recentPart(docs) {
   const list = [...items.values()].sort((a, b) => b.t - a.t).slice(0, 5);
   if (!list.length) return null;
   return [h("h3", { style: "margin:4px 0 8px" }, "🕘 Récents"), h("div", { class: "card" }, list.map((x) => docRow(x.d)))];
+}
+
+// Mots-clés d'un document (« identité », « Australie »…) : on les tape, ou on touche une suggestion.
+const KW_SUGG = ["Identité", "Impôts", "Banque", "Santé", "Travail", "Logement", "École", "Voiture", "Australie", "Important"];
+function keywordPicker(initial = []) {
+  let words = [...initial];
+  const chips = h("div", { class: "wrapchips" });
+  const sugg = h("div", { class: "wrapchips" });
+  const input = h("input", { class: "field", placeholder: "Taper un mot-clé puis Entrée", enterkeyhint: "done",
+    onkeydown: (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(input.value); } },
+    onblur: () => add(input.value) });
+  function add(v) {
+    for (const w of String(v).split(",").map((x) => x.trim()).filter(Boolean))
+      if (!words.some((o) => o.toLowerCase() === w.toLowerCase())) words.push(w.slice(0, 40));
+    input.value = ""; draw();
+  }
+  function draw() {
+    chips.replaceChildren(...words.map((w) => h("button", { type: "button", class: "chip on", title: "Retirer", onclick: () => { words = words.filter((x) => x !== w); draw(); } }, `${w} ✕`)));
+    const left = KW_SUGG.filter((k) => !words.some((w) => w.toLowerCase() === k.toLowerCase())).slice(0, 5);
+    sugg.replaceChildren(...left.map((k) => h("button", { type: "button", class: "chip ghostchip", onclick: () => add(k) }, `＋ ${k}`)));
+  }
+  draw();
+  return { el: h("div", {}, chips, input, sugg), words: () => { add(input.value); return words; } };
+}
+
+// Une recherche pour les documents ET les informations : « ABN » montre l'info ABN et les documents qui en parlent
+// (titre, mots-clés, dossier, personne, texte lu). Sans accents, avec petites fautes de frappe permises.
+function searchBar({ scope = "all", person = null, placeholder = "Rechercher un document ou une info (ex. ABN, passeport…)", onQuery }) {
+  const results = h("div");
+  let n = 0;
+  const run = debounce(async () => {
+    const q = input.value.trim(), my = ++n;
+    onQuery?.(!!q);
+    if (!q) { results.replaceChildren(); return; }
+    let r;
+    try { r = await api.get(`/api/search?q=${encodeURIComponent(q)}&scope=${typeof scope === "function" ? scope() : scope}${person ? `&person=${person}` : ""}`); }
+    catch (e) { if (my === n) results.replaceChildren(errBox(e)); return; }
+    if (my !== n) return;
+    results.replaceChildren(...[
+      r.infos.length ? [h("h3", { style: "margin:14px 0 6px" }, `🔢 Informations (${r.infos.length})`),
+        h("div", { class: "card", style: "margin-top:0" }, r.infos.map((i) => infoRow(i, { id: i.member_id }, { showPerson: !person })))] : null,
+      r.docs.length ? [h("h3", { style: "margin:14px 0 6px" }, `📄 Documents (${r.docs.length})`), h("div", { class: "card", style: "margin-top:0" }, r.docs.map(docRow))] : null,
+      !r.infos.length && !r.docs.length ? h("div", { class: "empty" }, `Rien trouvé pour « ${q} ». Essayez un autre mot, ou ajoutez des mots-clés à vos documents.`) : null].flat().filter(Boolean));
+  }, 250);
+  const input = h("input", { type: "search", placeholder, "aria-label": "Rechercher", oninput: run });
+  return { bar: h("label", { class: "searchbar", style: "margin-top:12px" }, icon("search"), input), results, input };
 }
 
 // Documents d'une fiche rangés par dossier (Identité, Logement…) : on touche un dossier pour l'ouvrir.
@@ -881,8 +932,10 @@ export async function viewDocuments() {
   const box = h("div");
   const tabs = h("div", { class: "sub" });
   const gens = h("div", { class: "chips" });
-  const search = h("input", { class: "field", type: "search", placeholder: "Rechercher (ex. bulletin 2012, Yusra…)", style: "margin-top:12px",
-    oninput: debounce(() => render(), 300) });
+  // Une barre de recherche par onglet : Dossiers = tout, Les miens = mes documents, Partagés = ceux des autres.
+  const sb = searchBar({ scope: () => (state.docTab === "mine" || state.docTab === "shared" ? state.docTab : "all"),
+    onQuery: (on) => { box.hidden = on; } });
+  const setPh = () => { sb.input.placeholder = state.docTab === "mine" ? "Chercher dans mes documents et infos" : state.docTab === "shared" ? "Chercher dans les documents partagés" : "Rechercher un document ou une info (ex. ABN, passeport…)"; };
   let data;
   async function render() {
     const gq = state.generation == null ? "" : `generation=${state.generation}`;
@@ -891,11 +944,8 @@ export async function viewDocuments() {
       h("button", { class: state.docTab === k ? "on" : "", onclick: () => { state.docTab = k; render(); } }, l)));
     gens.replaceChildren(h("button", { class: `chip ${state.generation == null ? "on" : ""}`, onclick: () => { state.generation = null; render(); } }, "Toute la famille"),
       ...data.generations.map((g) => h("button", { class: `chip ${state.generation === g.value ? "on" : ""}`, onclick: () => { state.generation = g.value; render(); } }, g.label)));
-    if (search.value.trim()) {
-      const docs = await api.get(`/api/documents?q=${encodeURIComponent(search.value)}&${gq}`);
-      box.replaceChildren(docs.length ? h("div", { class: "card" }, docs.map(docRow)) : h("div", { class: "empty" }, "Aucun document trouvé."));
-      return;
-    }
+    setPh();
+    if (sb.input.value.trim()) sb.input.dispatchEvent(new Event("input"));
     if (state.docTab === "dossiers") {
       box.replaceChildren(h("div", { class: "card" }, data.folders.map((f, i) =>
         h("a", { class: "frow", href: `#/dossier/${f.id}` }, folderIcon(i), h("span", {}, h("b", {}, f.name), h("small", {}, [f.infos ? `🔢 ${f.infos} information${f.infos > 1 ? "s" : ""}` : "", f.children.filter((c) => c.name !== f.name).map((c) => c.name).join(", ")].filter(Boolean).join(" · "))), h("em", {}, f.count)))),
@@ -934,7 +984,7 @@ export async function viewDocuments() {
   const reviewCard = todo.length ? h("a", { class: "card autolink reviewbar", href: "#/a-verifier" },
     h("b", {}, `📥 ${todo.length} document${todo.length > 1 ? "s" : ""} à vérifier`),
     h("small", { class: "muted" }, " · reçus par WhatsApp, encore privés. Confirmez, corrigez ou supprimez.")) : null;
-  return [reviewCard, tabs, gens, search, box];
+  return [reviewCard, tabs, gens, sb.bar, sb.results, box];
 }
 
 export async function viewFolder(id, scope = "") {
@@ -995,6 +1045,7 @@ export async function viewDocument(id) {
     ["Date", docDate(d.year) || "—"],
     ["Dossier", [d.parent_folder_name, d.folder_name].filter(Boolean).join(" › ")],
     d.extra_folders?.length ? ["Aussi dans", d.extra_folders.map((f) => f.name).join(", ")] : null,
+    d.keywords?.length ? ["Mots-clés", d.keywords.join(", ")] : null,
     d.person_name ? ["Concerne", d.person_name] : null,
     ["Type", d.doc_type_label],
     ["Pages", String(d.pages)],
@@ -1165,7 +1216,7 @@ export async function viewEditDoc(id) {
   await loadMembers();
   return docForm({
     header: null, preview: null,
-    values: { title: d.title, folder_id: d.folder_id, extra_folder_ids: (d.extra_folders || []).map((f) => f.id), person_id: d.person_id, year: d.year, fields: d.fields, visibility: d.visibility, targets: d.targets, hidden: d.hidden },
+    values: { title: d.title, folder_id: d.folder_id, extra_folder_ids: (d.extra_folders || []).map((f) => f.id), keywords: d.keywords || [], person_id: d.person_id, year: d.year, fields: d.fields, visibility: d.visibility, targets: d.targets, hidden: d.hidden },
     warn: {}, submitLabel: "Enregistrer",
     onSubmit: async (body) => { await api.patch(`/api/documents/${id}`, body); toast("Modifications enregistrées"); location.hash = `#/document/${id}`; },
   });
@@ -1189,6 +1240,7 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
   } });
   fillFolders(values.folder_id);
   const extra = await folderPicker(values.extra_folder_ids || [], { exclude: () => Number(folder.value) || null });
+  const kw = keywordPicker(values.keywords || []);
   folder.addEventListener("change", () => extra.refresh());
   const person = h("select", { class: `field ${warn.person_id ? "warn" : ""}`, id: "d-person" }, h("option", { value: "" }, "Personne en particulier"),
     state.members.slice().sort((a, b) => a.first_name.localeCompare(b.first_name)).map((m) => h("option", { value: m.id, selected: m.id === values.person_id }, fullName(m) + (m.id === state.me.member.id ? " (moi)" : ""))));
@@ -1261,7 +1313,7 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     if (expIn && expIn.value) { const [y, mo, d] = expIn.value.split("-"); fields.expiration = { label: "Date d'expiration", value: `${d}/${mo}/${y}` }; }
     btn.disabled = true;
     try {
-      await onSubmit({ title: title.value, folder_id: Number(folder.value), person_id: Number(person.value) || null, year: year.value, fields, visibility: vis, targets: [...targets], hidden: vis !== "family" && hidden, extra_folder_ids: extra.ids() });
+      await onSubmit({ title: title.value, folder_id: Number(folder.value), person_id: Number(person.value) || null, year: year.value, fields, visibility: vis, targets: [...targets], hidden: vis !== "family" && hidden, extra_folder_ids: extra.ids(), keywords: kw.words() });
     } catch (x) { err.replaceChildren(errBox(x)); btn.disabled = false; }
   } },
     header,
@@ -1270,6 +1322,7 @@ async function docForm({ header, preview, values, warn, submitLabel, onSubmit })
     h("label", { class: "lbl", for: "d-title" }, "Titre", tag(warn.title)), title,
     h("label", { class: "lbl", for: "d-folder" }, "Dossier", tag(warn.folder_id)), folder,
     h("label", { class: "lbl" }, "Aussi dans d'autres dossiers ", h("small", { class: "muted" }, "(facultatif)")), extra.el,
+    h("label", { class: "lbl" }, "Mots-clés ", h("small", { class: "muted" }, "(pour le retrouver en cherchant)")), kw.el,
     h("label", { class: "lbl", for: "d-person" }, "Ce document concerne", tag(warn.person_id)), person,
     h("label", { class: "lbl", for: "d-year" }, "Date du document ", h("small", { class: "muted" }, "(facultatif : pour le retrouver plus vite)")),
     h("div", { class: "wrapchips", style: "margin-bottom:6px" }, dateBox), dIn,

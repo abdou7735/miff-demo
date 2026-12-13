@@ -282,6 +282,42 @@ function expiresOn(d) {
 }
 const leafIds = (ids) => [...new Set((ids || []).map(Number))].filter((i) => db.folders.some((f) => f.id === i)).slice(0, 20);
 const inFolder = (d, folder) => { const set = new Set([folder, ...db.folders.filter((f) => f.parent_id === folder).map((f) => f.id)]); return [d.folder_id, ...(d.extra || [])].some((i) => set.has(i)); };
+// Recherche souple (comme le serveur) : sans accents, chaque mot doit se retrouver, petites fautes permises.
+function nearWord(a, b, maxd) {
+  if (Math.abs(a.length - b.length) > maxd) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] !== b[j - 1])); best = Math.min(best, cur[j]); }
+    if (best > maxd) return false; prev = cur;
+  }
+  return prev[b.length] <= maxd;
+}
+function matches(query, text) {
+  const terms = norm(query).match(/[a-z0-9]+/g) || [];
+  const hay = norm(text); let words = null;
+  for (const t of terms) {
+    if (hay.includes(t)) continue;
+    if (t.length < 4) return false;
+    words ||= hay.match(/[a-z0-9]+/g) || [];
+    const maxd = t.length < 7 ? 1 : 2;
+    if (!words.some((w) => w.length >= t.length - maxd && nearWord(t, w.slice(0, t.length + maxd), maxd))) return false;
+  }
+  return true;
+}
+function docHay(d) {
+  const f = db.folders.find((x) => x.id === d.folder_id) || {};
+  const parent = db.folders.find((x) => x.id === f.parent_id);
+  const p = db.members.find((x) => x.id === d.person_id);
+  const extra = (d.extra || []).map((i) => db.folders.find((x) => x.id === i)?.name || "");
+  return [d.title, (d.keywords || []).join(" "), f.name, parent?.name, ...extra, p ? `${p.first_name} ${p.last_name}` : "", TYPE_LABELS[d.doc_type] || "", d.ocr_text, JSON.stringify(d.fields), d.year].join(" ");
+}
+
+function cleanKw(ws) {
+  const out = [];
+  for (const w of ws || []) for (const part of String(w).split(",")) { const t = part.trim().slice(0, 40); if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t); }
+  return out.slice(0, 20);
+}
 function docPublic(d, user) {
   const f = db.folders.find((x) => x.id === d.folder_id) || {};
   const parent = db.folders.find((x) => x.id === f.parent_id);
@@ -290,7 +326,7 @@ function docPublic(d, user) {
   const om = db.members.find((x) => x.id === owner?.member_id);
   return { ...d, ocr_text: undefined, doc_type_label: TYPE_LABELS[d.doc_type] || "Document", folder_name: f.name || "", parent_folder_name: parent?.name || "",
     person_name: p ? `${p.first_name} ${p.last_name}`.trim() : "", mine: d.owner_user_id === user.id, owner_name: om?.first_name || "", expires_on: expiresOn(d),
-    extra_folders: (d.extra || []).map((i) => db.folders.find((f) => f.id === i)).filter(Boolean).map((f) => ({ id: f.id, name: f.name })) };
+    extra_folders: (d.extra || []).map((i) => db.folders.find((f) => f.id === i)).filter(Boolean).map((f) => ({ id: f.id, name: f.name })), keywords: d.keywords || [] };
 }
 
 function lockedPublic(d, user) {
@@ -964,6 +1000,22 @@ export async function handle(method, url, body) {
     return { folders: tops, generations: [...new Set(gens.values())].sort((a, b) => a - b).map((g) => ({ value: g, label: genLabel(g, my) })), my_generation: my,
       mine_count: docs.filter((d) => d.owner_user_id === user.id).length, shared_count: docs.filter((d) => d.owner_user_id !== user.id).length };
   }
+  if (path === "/api/search" && method === "GET") {
+    const qq = (q.get("q") || "").trim(); if (!qq) return { docs: [], infos: [] };
+    const scope = q.get("scope"), person = Number(q.get("person")) || null;
+    let docs = visible().filter((d) => matches(qq, docHay(d)));
+    if (person) docs = docs.filter((d) => d.person_id === person);
+    if (scope === "mine") docs = docs.filter((d) => d.owner_user_id === user.id);
+    if (scope === "shared") docs = docs.filter((d) => d.owner_user_id !== user.id);
+    const infos = (db.infos || []).filter((i) => (i.user_id === user.id || i.shared) && (!person || i.member_id === person)
+      && (scope !== "mine" || i.user_id === user.id) && (scope !== "shared" || i.user_id !== user.id)).map((i) => {
+      const x = db.members.find((y) => y.id === i.member_id);
+      const folders = (i.folder_ids || []).map((y) => db.folders.find((f) => f.id === y)).filter(Boolean).map((f) => ({ id: f.id, name: f.name }));
+      return { id: i.id, member_id: i.member_id, category: i.category, label: i.label, value: i.value, note: i.note, shared: !!i.shared, mine: i.user_id === user.id,
+        updated_at: i.updated_at, folders, person_name: x ? `${x.first_name} ${x.last_name}`.trim() : "" };
+    }).filter((o) => matches(qq, [o.label, o.value, o.note, o.person_name, ...o.folders.map((f) => f.name)].join(" ")));
+    return { docs: docs.map((d) => docPublic(d, user)), infos };
+  }
   if (path === "/api/documents" && method === "GET") {
     let docs = visible();
     const folder = Number(q.get("folder"));
@@ -972,7 +1024,7 @@ export async function handle(method, url, body) {
     if (q.get("scope") === "mine") docs = docs.filter((d) => d.owner_user_id === user.id);
     if (q.get("scope") === "shared") docs = docs.filter((d) => d.owner_user_id !== user.id);
     if (q.get("generation") !== null && q.get("generation") !== "" && !q.get("person")) { const gens = tree.generations(); docs = docs.filter((d) => d.person_id && gens.get(d.person_id) === Number(q.get("generation"))); }
-    if ((q.get("q") || "").trim()) { const nq = norm(q.get("q").trim()); docs = docs.filter((d) => norm(d.title + " " + d.ocr_text + " " + JSON.stringify(d.fields)).includes(nq)); }
+    if ((q.get("q") || "").trim()) docs = docs.filter((d) => matches(q.get("q"), docHay(d)));
     let out = docs.map((d) => docPublic(d, user));
     if ((folder || q.get("person")) && !q.get("scope") && !(q.get("q") || "").trim()) {
       let lk = lockedDocs();
@@ -1014,6 +1066,7 @@ export async function handle(method, url, body) {
       const d = getDoc(id, true);
       for (const k of ["title", "folder_id", "year"]) if (body[k] != null) d[k] = body[k];
       if (body.extra_folder_ids) d.extra = leafIds(body.extra_folder_ids);
+      if (Array.isArray(body.keywords)) d.keywords = cleanKw(body.keywords);
       if (d.extra) d.extra = d.extra.filter((i) => i !== d.folder_id);
       if ("person_id" in body) d.person_id = body.person_id;
       if (body.fields) d.fields = cleanFields(body.fields);
@@ -1032,7 +1085,7 @@ export async function handle(method, url, body) {
     db.docs.push({ id, owner_user_id: user.id, person_id: body.person_id, folder_id: body.folder_id, title: (body.title || "Document").slice(0, 150), doc_type: body.doc_type || "",
       fields: cleanFields(body.fields), year: body.year || "", mime: up.mime, pages: up.pages, size: up.size, ocr_text: up.text, visibility: vis,
       targets: vis === "custom" ? cleanTargets(body.targets) : [], hidden: !!body.hidden && vis !== "family",
-      extra: leafIds(body.extra_folder_ids).filter((i) => i !== body.folder_id), created_at: new Date().toISOString().slice(0, 19).replace("T", " ") });
+      extra: leafIds(body.extra_folder_ids).filter((i) => i !== body.folder_id), keywords: cleanKw(body.keywords), created_at: new Date().toISOString().slice(0, 19).replace("T", " ") });
     delete db.uploads[body.upload_id]; save(); return { id };
   }
 
