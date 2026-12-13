@@ -505,7 +505,7 @@ main.enter>*:nth-child(4){animation-delay:.12s}main.enter>*:nth-child(n+5){anima
 .warnbar{background:#fff4e0;color:#8a5300;font-size:14px;padding:10px 14px}
 
 /* Bandeau « nouveau message » (dans l'appli, même sans notifications du téléphone) */
-.msgbanner { position: fixed; left: 10px; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 1000;
+.msgbanner { position: fixed; left: 10px; right: 10px; top: calc(var(--safeT) + 8px); z-index: 1000;
   display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: #fff; color: inherit;
   text-decoration: none; box-shadow: 0 8px 28px rgba(0,0,0,.18); animation: mbIn .3s cubic-bezier(.2,.8,.2,1); max-width: 520px; margin: 0 auto; }
 .msgbanner.out { opacity: 0; transform: translateY(-20px); transition: .25s; }
@@ -523,7 +523,7 @@ body.kb .composer{bottom:0;padding-bottom:8px}
 body.kb.inchat header.top{display:none}
 body.kb.inchat main{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;top:0;height:var(--vvh,100vh);
   display:flex;flex-direction:column;padding:0 !important;overflow:hidden;z-index:20;background:var(--bg,#fff);box-sizing:border-box}
-body.kb.inchat main>.chathead{position:static;margin:0;flex:none;padding-top:max(10px,env(safe-area-inset-top))}
+body.kb.inchat main>.chathead{position:static;margin:0;flex:none;padding-top:max(10px,var(--safeT))}
 body.kb.inchat main>.msgs{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 18px}
 body.kb.inchat main>.composer{position:static;flex:none;margin:0;max-width:none}
 
@@ -628,7 +628,7 @@ html.kb,html.kb body{overflow:hidden;height:100%}
   html:has(body.inchat),body.inchat{overflow:hidden;height:100%;overscroll-behavior:none}
   body.inchat main{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;top:0;bottom:var(--tabsH,84px);height:auto;
     display:flex;flex-direction:column;padding:0 !important;overflow:hidden;background:var(--bg);box-sizing:border-box;z-index:5}
-  body.inchat main>.chathead{position:static;margin:0;flex:none;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 10px 6px;top:auto}
+  body.inchat main>.chathead{position:static;margin:0;flex:none;padding:calc(var(--safeT) + 8px) 14px 10px 6px;top:auto}
   body.inchat main>.pinbar{position:static;margin:0;flex:none}
   body.inchat main>.msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 16px 12px;touch-action:pan-y}
   body.inchat main>.composer{position:static;flex:none;margin:0 8px 8px;width:auto;max-width:none;bottom:auto}
@@ -651,3 +651,21 @@ html.kb,html.kb body{overflow:hidden;height:100%}
   .top .me .mename{display:none}
   .top h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+/* iPhone : si l'app décale déjà le contenu sous la barre d'état, on n'ajoute pas la zone sûre une deuxième fois */
+html.insetd{--safeT:0px;--safeB:0px}
+/* Onde au toucher sur tous les boutons */
+.rip{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:0}
+.rip i{position:absolute;border-radius:50%;background:currentColor;opacity:.18;transform:scale(0);animation:rip .6s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+button:not(:disabled):active,.chatback:active{scale:.95;transition:scale .12s}
+button,.chatback{transition:scale .18s cubic-bezier(.2,.8,.2,1)}
+/* Envoi d'un message : bulle fantôme qui vole + halo à l'arrivée */
+.sendghost{position:fixed;z-index:2000;max-width:70vw;padding:9px 14px;border-radius:18px 18px 6px 18px;background:var(--green);color:#fff;font-size:16px;line-height:1.3;pointer-events:none;white-space:pre-wrap;overflow:hidden;box-shadow:0 10px 28px rgba(31,106,75,.35);will-change:transform}
+.msg.halo{box-shadow:0 0 0 0 rgba(31,106,75,.45);animation:halo .7s ease-out}
+@keyframes halo{from{box-shadow:0 0 0 0 rgba(31,106,75,.45)}to{box-shadow:0 0 0 14px rgba(31,106,75,0)}}
+/* Pages secondaires : flèche retour + titre de la page */
+.top .topl{display:flex;align-items:center;gap:2px;min-width:0;flex:1}
+.top .topl .back{padding:8px 6px 8px 0;min-width:40px}
+.top .topl .back svg{width:24px;height:24px}
+.top h1.subt{font-size:19px}

@@ -7,7 +7,7 @@
     "allowMixedContent": true
   },
   "ios": {
-    "contentInset": "always"
+    "contentInset": "never"
   },
   "server": {
     "cleartext": true
