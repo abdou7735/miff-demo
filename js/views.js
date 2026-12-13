@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797159109";
-import { openScanner } from "./scanner.js?v=1797159109";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797159109";
-import { drawTree, familyView } from "./tree.js?v=1797159109";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797159109";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797159109";
+import { api } from "./api.js?v=1797159932";
+import { openScanner } from "./scanner.js?v=1797159932";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797159932";
+import { drawTree, familyView } from "./tree.js?v=1797159932";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797159932";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797159932";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1552,7 +1552,7 @@ export async function viewSettings() {
   const out = [
     ...demoBlock,
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
-    h("a", { class: "card autolink", href: "#/contact" }, h("h3", { style: "margin:0" }, "📧 Mon e-mail et mon numéro"),
+    h("a", { class: `card autolink ${me.needs_contact ? "warnbar" : ""}`, href: "#/contact" }, h("h3", { style: "margin:0" }, "📧 Mon e-mail et mon numéro"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Pour vous connecter avec l'un ou l'autre, et retrouver votre compte.")),
     lazy(lockCard()),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
@@ -2213,7 +2213,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797159109")).default;
+  const qrcode = (await import("./qrcode.js?v=1797159932")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

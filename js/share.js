@@ -1,6 +1,6 @@
 // « Partager » depuis une autre appli du téléphone (PDF, photos) : les fichiers arrivent dans « Ajouter ».
-import { state } from "./views.js?v=1797159109";
-import { DEMO, server } from "./api.js?v=1797159109";
+import { state } from "./views.js?v=1797159932";
+import { DEMO, server } from "./api.js?v=1797159932";
 
 const cap = window.Capacitor;
 const IN_APP = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
