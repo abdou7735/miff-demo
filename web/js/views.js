@@ -2,6 +2,7 @@
 import { api } from "./api.js";
 import { openScanner } from "./scanner.js";
 import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js";
 import { drawTree, familyView } from "./tree.js";
 import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js";
 import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js";
@@ -1514,6 +1515,27 @@ function keySheet(k) {
 }
 
 // Verrou de l'appli (seulement dans les applis iPhone et Android).
+// Notifications sur l'écran verrouillé de l'iPhone.
+async function pushCard() {
+  if (!pushSupported()) return null;
+  const st = await pushState();
+  const srv = await api.get("/api/push/status").catch(() => ({ configured: false, devices: 0 }));
+  const on = st === "granted";
+  const line = !srv.configured ? "Bientôt disponible : le serveur n'est pas encore relié à Apple."
+    : on ? (srv.devices ? "Activées : vous recevez les messages et les nouvelles de la famille, même téléphone verrouillé." : "Autorisées, en cours de branchement…")
+    : st === "denied" ? "Refusées. Pour les activer : Réglages de l'iPhone › MemoDoc › Notifications › Autoriser."
+    : "Pas encore activées.";
+  return h("div", { class: "card" }, h("h3", { style: "margin:0" }, "🔔 Notifications sur le téléphone"),
+    h("p", { class: "small muted", style: "margin:4px 0 8px" }, line),
+    !on && st !== "denied" ? h("button", { class: "btn sec", style: "margin-top:0", onclick: async () => { await startPush({ ask: true }); rerender(); } }, "Activer les notifications") : null,
+    on && srv.configured ? h("button", { class: "chip", onclick: async () => {
+      await startPush({ ask: false });
+      const r = await api.post("/api/push/test").catch((x) => ({ ok: false, reason: x.message }));
+      toast(r.ok ? "Envoyée : regardez en haut de l'écran" : (r.reason || `Pas envoyée (${(r.results || []).join(", ") || "aucun téléphone enregistré"})`));
+    } }, "M'envoyer une notification d'essai") : null,
+    localStorage.getItem("miff-push-last") ? h("p", { class: "small muted", style: "margin:6px 0 0;opacity:.7" }, `Détail technique : ${localStorage.getItem("miff-push-last")}`) : null);
+}
+
 async function lockCard() {
   if (!lockSupported()) return null;
   const info = await lockInfo();
@@ -1554,6 +1576,7 @@ export async function viewSettings() {
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
     h("a", { class: `card autolink ${me.needs_contact ? "warnbar" : ""}`, href: "#/contact" }, h("h3", { style: "margin:0" }, "📧 Mon e-mail et mon numéro"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "Pour vous connecter avec l'un ou l'autre, et retrouver votre compte.")),
+    lazy(pushCard()),
     lazy(lockCard()),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
@@ -1577,7 +1600,7 @@ export async function viewSettings() {
   ];
   if (me.is_admin) out.push(lazy((async () => { const part = []; await adminPart(part); return part; })()));
   out.push(h("h2", {}, "Sécurité"), lazy(emailCard()), lazy(twofaCard()), h("button", { class: "btn ghost", onclick: changePassword }, "Changer mon mot de passe"),
-    h("button", { class: "btn danger", onclick: async () => { await api.post("/api/logout"); location.hash = "#/connexion"; location.reload(); } }, "Se déconnecter"),
+    h("button", { class: "btn danger", onclick: async () => { await stopPush(); await api.post("/api/logout"); location.hash = "#/connexion"; location.reload(); } }, "Se déconnecter"),
     h("button", { class: "btn ghost", style: "color:#b3261e", onclick: deleteMeSheet }, "Supprimer mon compte"),
     h("p", { class: "small muted", style: "text-align:center;margin-top:20px" }, `MemoDoc ${me.ocr ? "· lecture automatique active" : "· lecture automatique indisponible (Tesseract manquant)"}`));
   return out;

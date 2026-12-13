@@ -4,6 +4,8 @@ import { errBox, h, icon, initials } from "./ui.js";
 import * as V from "./views.js";
 import { lockAtStart } from "./lock.js";
 import { checkShared } from "./share.js";
+import { startPush } from "./push.js";
+let pushStarted = false;
 
 const app = document.getElementById("app");
 
@@ -66,7 +68,7 @@ async function route() {
   if (join) { app.replaceChildren(await V.viewJoin(join[1] || "")); return; }
 
   if (!V.state.me) {
-    try { V.state.me = await api.get("/api/me"); }
+    try { V.state.me = await api.get("/api/me"); if (!pushStarted) { pushStarted = true; setTimeout(() => startPush(), 1500); } }
     catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         const st = await api.get("/api/setup").catch(() => ({ needs_setup: false }));

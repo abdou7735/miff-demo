@@ -123,6 +123,20 @@ jobs:
                   print("retiré" if d.status_code == 204 else f"échec {d.status_code}", a.get("name"), a.get("expirationDate"))
                   n += 1
           print(f"{n} certificat(s) de construction retiré(s)")
+          # Notifications sur l'iPhone : la capacité « Push Notifications » doit être active sur l'identifiant de l'appli.
+          A = "https://api.appstoreconnect.apple.com/v1"
+          b = requests.get(f"{A}/bundleIds", params={"filter[identifier]": "fr.memodoc.famille"}, headers=H, timeout=60).json()["data"]
+          b = next((x for x in b if x["attributes"]["identifier"] == "fr.memodoc.famille"), None)
+          if b:
+              print("équipe (seedId) :", b["attributes"].get("seedId"))
+              caps = requests.get(f"{A}/bundleIds/{b['id']}/bundleIdCapabilities", headers=H, timeout=60).json().get("data", [])
+              if not any(c["attributes"]["capabilityType"] == "PUSH_NOTIFICATIONS" for c in caps):
+                  r = requests.post(f"{A}/bundleIdCapabilities", headers={**H, "Content-Type": "application/json"}, timeout=60, json={"data": {
+                      "type": "bundleIdCapabilities", "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
+                      "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": b["id"]}}}}})
+                  print("capacité Push activée :", r.status_code, r.text[:200])
+              else:
+                  print("capacité Push déjà active")
           PY
       - name: Construire et envoyer dans App Store Connect
         if: env.HAS_ASC == 'true'
