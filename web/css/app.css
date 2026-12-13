@@ -672,3 +672,26 @@ button,.chatback{transition:scale .18s cubic-bezier(.2,.8,.2,1)}
 .top .topl .back{padding:8px 6px 8px 0;min-width:40px}
 .top .topl .back svg{width:24px;height:24px}
 .top h1.subt{font-size:19px}
+/* Écran verrouillé : code MemoDoc */
+.lockscreen{z-index:3000;padding:calc(24px + var(--safeT)) 24px calc(24px + var(--safeB));animation:lockin .25s ease-out}
+.lockscreen.out{opacity:0;transform:scale(1.04);transition:.22s}
+@keyframes lockin{from{opacity:0}to{opacity:1}}
+.pindots{display:flex;gap:14px;margin:14px 0 18px;min-height:16px}
+.pindots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--green);transition:background .12s,transform .12s}
+.pindots i.on{background:var(--green);transform:scale(1.1)}
+.pindots.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+.pinpad{display:grid;grid-template-columns:repeat(3,76px);gap:14px 22px;justify-content:center}
+.pinpad.off{opacity:.35;pointer-events:none}
+.pinkey{width:76px;height:76px;border-radius:50%;border:0;background:var(--surf);font-size:30px;font-weight:500;color:var(--ink);cursor:pointer}
+.pinkey:active{background:var(--greenM)}
+.pinkey.bio,.pinkey.del{background:none;font-size:26px;color:var(--green)}
+.pinlinks{display:flex;gap:24px;margin-top:16px}
+.pinlinks .linkbtn{background:none;border:0;color:var(--green);font-weight:600;font-size:15px;padding:8px}
+.lockscreen{gap:6px;overflow-y:auto;justify-content:center}
+.lockscreen .logo{width:60px;height:60px;border-radius:15px}
+.lockscreen h1{font-size:20px}
+.pinpad{grid-template-columns:repeat(3,68px);gap:12px 22px}
+.pinkey{width:68px;height:68px;font-size:28px}
+.pinkey.bio{font-size:13px;font-weight:700}
+.pindots{margin:8px 0 14px}

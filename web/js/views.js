@@ -1,7 +1,7 @@
 // Les écrans de l'appli.
 import { api } from "./api.js";
 import { openScanner } from "./scanner.js";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js";
+import { lockEnabled, lockInfo, lockSupported, pinEnabled, setLockEnabled, setPin, testLock } from "./lock.js";
 import { pushState, pushSupported, startPush, stopPush } from "./push.js";
 import { drawTree, familyView } from "./tree.js";
 import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js";
@@ -1537,25 +1537,50 @@ async function pushCard() {
 }
 
 async function lockCard() {
-  if (!lockSupported()) return null;
-  const info = await lockInfo();
-  const box = h("input", { type: "checkbox", checked: lockEnabled(), "aria-label": "Verrouiller MemoDoc", onchange: (e) => {
-    setLockEnabled(e.target.checked); toast(e.target.checked ? "Verrou activé" : "Verrou désactivé");
+  const info = lockSupported() ? await lockInfo() : null;
+  const box = h("input", { type: "checkbox", checked: lockEnabled(), "aria-label": "Verrouiller MemoDoc avec Face ID", onchange: (e) => {
+    setLockEnabled(e.target.checked); toast(e.target.checked ? `${info?.label || "Face ID"} activé` : `${info?.label || "Face ID"} désactivé`);
   } });
+  const last = localStorage.getItem("miff-lock-last");
   return h("div", { class: "card" },
-    h("div", { class: "set" }, h("b", {}, "🔒 Verrouiller MemoDoc"), h("label", { class: "switch" }, box, h("span", {}))),
-    h("p", { class: "small muted", style: "margin:4px 0 0" }, info.ok
-      ? `À l'ouverture de l'appli, et quand vous revenez après plus de 15 secondes, MemoDoc demande ${info.label} (ou le code du téléphone).`
-      : "Votre téléphone n'a pas de code, d'empreinte ni de Face ID : activez-en un dans les réglages du téléphone pour pouvoir verrouiller MemoDoc."),
-    info.why || localStorage.getItem("miff-lock-last") ? h("p", { class: "small muted", style: "margin:4px 0 0;opacity:.7" }, `Détail technique : ${info.why || localStorage.getItem("miff-lock-last")}`) : null,
-    h("button", { class: "chip", style: "margin-top:8px", onclick: async () => { const r = await testLock(); toast(r === "ok" ? "Ça marche : MemoDoc vous le demandera à l'ouverture" : r === "none" ? "Aucun verrou trouvé sur ce téléphone" : "Pas reconnu"); rerender(); } }, "Essayer maintenant"));
+    h("h3", { style: "margin:0 0 6px" }, "🔒 Protéger l'ouverture de MemoDoc"),
+    info ? [
+      h("div", { class: "set" }, h("b", {}, info.label === "le code du téléphone" ? "Code du téléphone" : info.label || "Face ID"), h("label", { class: "switch" }, box, h("span", {}))),
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, info.ok
+        ? `À l'ouverture, et quand vous revenez après plus de 15 secondes, MemoDoc demande ${info.label} (ou le code du téléphone).`
+        : "Votre téléphone n'a ni code, ni empreinte, ni Face ID : activez-en un dans les réglages du téléphone, ou utilisez le code MemoDoc ci-dessous."),
+      h("button", { class: "chip", style: "margin-top:8px", onclick: async () => { const r = await testLock(); toast(r === "ok" ? "Ça marche : MemoDoc vous le demandera à l'ouverture" : r === "none" ? "Aucun verrou trouvé sur ce téléphone" : r === "cancel" ? "Annulé" : "Pas reconnu"); rerender(); } }, `Essayer ${info.label === "Face ID" ? "Face ID" : ""} maintenant`),
+      last ? h("p", { class: "small muted", style: "margin:4px 0 0;opacity:.7" }, `Détail technique : ${last}`) : null,
+      h("hr", { style: "border:0;border-top:1px solid var(--line);margin:12px 0" })] : null,
+    h("div", { class: "set" }, h("b", {}, "Code MemoDoc (4 à 6 chiffres)"), h("span", { class: `pillst ${pinEnabled() ? "ok" : ""}` }, pinEnabled() ? "Activé" : "Désactivé")),
+    h("p", { class: "small muted", style: "margin:4px 0 8px" }, "Un code à taper à l'ouverture de MemoDoc sur cet appareil, en plus ou à la place de Face ID. Il n'est gardé que sur cet appareil."),
+    h("div", { class: "row" },
+      h("button", { class: "btn sec small", onclick: () => pinSheet() }, pinEnabled() ? "Changer le code" : "Choisir un code"),
+      pinEnabled() ? h("button", { class: "btn ghost small", onclick: async () => { await setPin(""); toast("Code MemoDoc retiré"); rerender(); } }, "Retirer le code") : null));
+}
+function pinSheet() {
+  const f1 = h("input", { class: "field", type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: 6, autocomplete: "off", placeholder: "Nouveau code (4 à 6 chiffres)", "aria-label": "Nouveau code" });
+  const f2 = h("input", { class: "field", type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: 6, autocomplete: "off", placeholder: "Le même code, encore une fois", "aria-label": "Confirmer le code" });
+  const err = h("p", { class: "small", style: "color:var(--red);margin:6px 0 0", hidden: true });
+  const close = sheet(h("h2", {}, "Code MemoDoc"),
+    h("p", { class: "small muted", style: "margin-top:0" }, "Choisissez un code facile à retenir pour vous, difficile à deviner pour les autres (évitez 1234 ou votre année de naissance)."),
+    f1, h("div", { style: "height:8px" }), f2, err,
+    h("button", { class: "btn", style: "margin-top:12px", onclick: async () => {
+      const a = f1.value.trim(), b = f2.value.trim();
+      const bad = !/^\d{4,6}$/.test(a) ? "Le code doit faire de 4 à 6 chiffres." : a !== b ? "Les deux codes ne sont pas pareils." : /^(\d)\1+$|^(0123|1234|2345|3456|4567|5678|6789|123456|654321)$/.test(a) ? "Ce code est trop facile à deviner." : "";
+      if (bad) { err.textContent = bad; err.hidden = false; return; }
+      await setPin(a); close(); toast("Code MemoDoc activé"); rerender();
+    } }, "Enregistrer le code"));
+  setTimeout(() => f1.focus(), 250);
 }
 
 // Morceau de page qui se remplit quand il est prêt, sans faire attendre le reste.
 function lazy(promise) {
   const box = h("div", { class: "lazy" });
-  Promise.resolve(promise).then((v) => { box.replaceWith(...[v].flat(Infinity).filter(Boolean)); })
-    .catch(() => box.remove());
+  // Si c'est prêt avant que la page soit affichée, on attend que la case soit bien à l'écran pour la remplacer.
+  const put = (nodes, n = 0) => { if (box.parentNode) box.replaceWith(...nodes); else if (n < 120) requestAnimationFrame(() => put(nodes, n + 1)); };
+  Promise.resolve(promise).then((v) => put([v].flat(Infinity).filter(Boolean)))
+    .catch((e) => { console.error("lazy", e); box.remove(); });
   return box;
 }
 
