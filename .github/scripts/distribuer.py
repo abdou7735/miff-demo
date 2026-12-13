@@ -36,13 +36,15 @@ while True:
     builds = get("/builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": 5, "fields[builds]": "version,processingState,uploadedDate,usesNonExemptEncryption,expired"})["data"]
     for b in builds:
         a = b["attributes"]; print("build", a["version"], a["processingState"], a["uploadedDate"])
-    latest = builds[0]
-    if latest["attributes"]["processingState"] == "VALID" or time.time() > deadline:
+    want = os.environ.get("VERSION") or ""
+    latest = next((x for x in builds if x["attributes"]["version"] == want), None) if want else builds[0]
+    if (latest and latest["attributes"]["processingState"] == "VALID") or time.time() > deadline:
         break
     print("… Apple prépare encore le build, on attend 60 s")
     time.sleep(60)
 
-b = next((x for x in builds if x["attributes"]["processingState"] == "VALID" and not x["attributes"].get("expired")), None)
+b = next((x for x in builds if x["attributes"]["processingState"] == "VALID" and not x["attributes"].get("expired")
+           and (not os.environ.get("VERSION") or x["attributes"]["version"] == os.environ["VERSION"])), None)
 if not b:
     sys.exit("Aucun build prêt.")
 bid, ver = b["id"], b["attributes"]["version"]
