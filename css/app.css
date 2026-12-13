@@ -255,7 +255,7 @@ a.me{text-decoration:none}
 .bbody b{font-size:22px}
 .bbody p{margin:6px 0 0;font-size:15px}
 .bmeta{font-size:12px;color:var(--quiet);padding:0 14px 10px}
-.composer{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(70px + var(--safeB));width:100%;max-width:560px;z-index:9;display:flex;gap:6px;align-items:flex-end;padding:8px 10px;background:rgba(255,255,255,.97);border-top:1px solid var(--line)}
+.composer{position:fixed;left:0;right:0;margin:0 auto;box-sizing:border-box;bottom:calc(70px + var(--safeB));width:100%;max-width:560px;z-index:9;display:flex;gap:6px;align-items:flex-end;padding:8px 10px;background:rgba(255,255,255,.97);border-top:1px solid var(--line)}
 .composer .field{min-height:44px;padding:10px 12px;border-radius:22px;resize:none;flex:1;max-height:120px}
 .cbtn{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--surf);font-size:18px}
 .cbtn.send{background:var(--green);color:#fff}
@@ -473,7 +473,7 @@ details.fgroup[open]>summary em{background:var(--green);color:#fff}
 /* 4. Les fenêtres gardent l'effet rebond de l'iPhone sans faire bouger la page derrière. */
 .sheet>div{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 /* 5. Une nouvelle page glisse en entrant, ses blocs l'un après l'autre. */
-main.enter>*{animation:rise .34s var(--ease) both}
+main.enter>*:not(.composer){animation:rise .34s var(--ease) both}
 main.enter>*:nth-child(2){animation-delay:.04s}main.enter>*:nth-child(3){animation-delay:.08s}
 main.enter>*:nth-child(4){animation-delay:.12s}main.enter>*:nth-child(n+5){animation-delay:.16s}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
@@ -514,3 +514,9 @@ main.enter>*:nth-child(4){animation-delay:.12s}main.enter>*:nth-child(n+5){anima
 .msgbanner .mb-txt { display: flex; flex-direction: column; min-width: 0; }
 .msgbanner .mb-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; font-size: .92em; }
 @keyframes mbIn { from { opacity: 0; transform: translateY(-24px); } to { opacity: 1; transform: none; } }
+
+/* Clavier ouvert dans une discussion : la barre d'écriture se colle au clavier, les onglets se cachent */
+.composer .field{min-width:0}
+body.kb .tabs{display:none}
+body.kb .composer{bottom:0;padding-bottom:8px}
+body.kb.inchat main{padding-bottom:90px}

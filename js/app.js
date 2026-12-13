@@ -1,10 +1,10 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797161385";
-import { errBox, h, icon, initials, toast } from "./ui.js?v=1797161385";
-import * as V from "./views.js?v=1797161385";
-import { lockAtStart } from "./lock.js?v=1797161385";
-import { checkShared } from "./share.js?v=1797161385";
-import { startPush } from "./push.js?v=1797161385";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797162644";
+import { errBox, h, icon, initials, toast } from "./ui.js?v=1797162644";
+import * as V from "./views.js?v=1797162644";
+import { lockAtStart } from "./lock.js?v=1797162644";
+import { checkShared } from "./share.js?v=1797162644";
+import { startPush } from "./push.js?v=1797162644";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
   if (st !== "denied") return;
@@ -168,3 +168,13 @@ setInterval(() => {
 }, 45000);
 // Verrou (Face ID, empreinte ou code) avant de montrer quoi que ce soit, puis l'appli.
 lockAtStart().finally(() => { route(); setTimeout(checkShared, 500); });
+
+// Clavier ouvert (champ de la discussion) : on cache les onglets et on garde le dernier message visible.
+document.addEventListener("focusin", (e) => {
+  if (!e.target.closest?.(".composer")) return;
+  document.body.classList.add("kb");
+  setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 250);
+});
+document.addEventListener("focusout", (e) => {
+  if (e.target.closest?.(".composer")) setTimeout(() => { if (!document.activeElement?.closest?.(".composer")) document.body.classList.remove("kb"); }, 100);
+});
