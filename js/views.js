@@ -1,11 +1,11 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797167431";
-import { openScanner } from "./scanner.js?v=1797167431";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797167431";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797167431";
-import { drawTree, familyView } from "./tree.js?v=1797167431";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797167431";
-import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797167431";
+import { api } from "./api.js?v=1797173348";
+import { openScanner } from "./scanner.js?v=1797173348";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797173348";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797173348";
+import { drawTree, familyView } from "./tree.js?v=1797173348";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797173348";
+import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797173348";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1869,6 +1869,12 @@ export function birthSheet() {
 export const dmKey = (a, b) => `dm:${Math.min(a, b)}-${Math.max(a, b)}`;
 
 // ---- Chat : petits outils
+// Un bouton de la barre d'écriture qui ne ferme pas le clavier quand on le touche (Envoyer).
+function keepKb(btn, act) {
+  btn.addEventListener("mousedown", (e) => e.preventDefault());
+  btn.addEventListener("touchend", (e) => { e.preventDefault(); act(); });
+  return btn;
+}
 // Animation « la bulle vole » : de l'endroit d'où vient le message (champ, document choisi) jusqu'à sa place.
 function flyIn(el, from) {
   if (!from || matchMedia("(prefers-reduced-motion: reduce)").matches || !el.animate) return;
@@ -2230,10 +2236,11 @@ export async function viewChat(key) {
     pinBar,
     list,
     h("div", { class: "composer" }, replyBar,
+      keepKb(h("button", { class: "cbtn kbdown", type: "button", "aria-label": "Baisser le clavier", onclick: () => text.blur() }, h("span", { class: "chev" })), () => text.blur()),
       h("button", { class: "cbtn", "aria-label": "Envoyer une photo", onclick: () => img.click() }, "📷"),
       h("button", { class: "cbtn", "aria-label": "Partager un document", onclick: shareDoc }, "📄"),
       text, img,
-      sendBtn = h("button", { class: "cbtn send", "aria-label": "Envoyer", onclick: () => send() }, "➤")),
+      sendBtn = keepKb(h("button", { class: "cbtn send", "aria-label": "Envoyer", onclick: () => send() }, "➤"), () => send())),
   ];
 }
 
@@ -2487,7 +2494,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797167431")).default;
+  const qrcode = (await import("./qrcode.js?v=1797173348")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

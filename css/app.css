@@ -611,3 +611,8 @@ body.kb.inchat main>.pinbar{position:static;margin:0;flex:none}
   body.inchat main{padding-bottom:calc(var(--tabsH, 84px) + 90px)}
   body.kb.inchat main>.composer{width:auto;margin:0 8px 6px;bottom:auto}
 }
+
+/* Petite flèche pour baisser le clavier (visible seulement quand il est ouvert) */
+.composer .kbdown{display:none}
+body.kb .composer .kbdown{display:grid;place-items:center;width:36px;min-width:36px;background:none}
+body.kb .composer .kbdown .chev{width:11px;height:11px;border-right:2.5px solid var(--quiet);border-bottom:2.5px solid var(--quiet);transform:translateY(-3px) rotate(45deg)}
