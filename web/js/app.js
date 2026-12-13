@@ -22,6 +22,7 @@ const ROUTES = [
   [/^#\/verifier$/, "Vérifier", "ajouter", () => V.viewVerify(), "#/ajouter"],
   [/^#\/verifier\/([0-9a-f]{32})$/, "Vérifier", "ajouter", (m) => V.viewVerifyJob(m[1]), "#/ajouter"],
   [/^#\/profil$/, "Mon profil", "profil", () => V.viewPerson(V.state.me.member.id)],
+  [/^#\/contact$/, "Mon e-mail et mon numéro", "profil", () => V.viewContact(), "#/profil"],
   [/^#\/reglages$/, "Réglages", "profil", () => V.viewSettings(), "#/profil"],
   [/^#\/stockage$/, "Stockage", "profil", () => V.viewStorage(), "#/reglages"],
   [/^#\/a-verifier$/, "À vérifier", "documents", () => V.viewReview(), "#/documents"],
@@ -91,8 +92,9 @@ async function route() {
       hash === "#/profil" ? h("a", { class: "bell gearbtn", href: "#/reglages", "aria-label": "Réglages", title: "Réglages" }, icon("gear"), h("span", {}, "Réglages")) : null,
       h("a", { class: "bell", href: "#/notifications", "aria-label": "Notifications" }, icon("bell"), h("i", { class: "dot", "data-badge": "notifs", hidden: true })),
       hash === "#/profil" ? null : h("a", { class: "me", href: "#/profil", "aria-label": "Mon profil" }, me.member.first_name, me.member.photo ? h("span", { class: "av self pic", style: `background-image:url("${media(me.member.photo)}")` }) : h("span", { class: "av self" }, initials(me.member)))));
+  const contactBar = me.needs_contact && hash !== "#/contact" ? [h("a", { class: "demobar warnbar", href: "#/contact", style: "display:block;text-decoration:none" }, "📧 Ajoutez votre adresse e-mail ou votre numéro de téléphone : touchez ici.")] : [];
   const temp = me.must_change ? [h("a", { class: "demobar", href: "#/reglages", style: "display:block;text-decoration:none" }, "🔑 Vous utilisez un mot de passe provisoire : touchez ici, puis « Changer mon mot de passe ».")] : [];
-  app.replaceChildren(header, ...(window.MIFF_DEMO ? [h("div", { class: "demobar" }, "Démo : oncles, cousins et documents inventés. Données gardées sur cet appareil.")] : []), ...temp, main, tabs(tab));
+  app.replaceChildren(header, ...(window.MIFF_DEMO ? [h("div", { class: "demobar" }, "Démo : oncles, cousins et documents inventés. Données gardées sur cet appareil.")] : []), ...temp, ...contactBar, main, tabs(tab));
   try {
     const content = await fn(m);
     clearTimeout(spin);

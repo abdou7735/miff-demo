@@ -548,6 +548,15 @@ export async function handle(method, url, body) {
     return { user_id: user.id, username: user.username, is_admin: !!user.is_admin, member: memberPublic(mem, tree, user.member_id, gens, accs),
       default_visibility: user.default_visibility, relation_groups: RELATION_GROUPS, ocr: true, demo: true };
   }
+  if (path === "/api/me/contact") {
+    const mem = db.members.find((x) => x.id === user.member_id);
+    if (method === "GET") return { email: user.email || mem.email || "", phone: mem.phone || "" };
+    const e = (body.email || "").trim().toLowerCase(), ph = (body.phone || "").trim();
+    if (!e && !ph) fail(400, "Indiquez votre adresse e-mail ou votre numéro de téléphone (au moins l'un des deux).");
+    if (e && !/^[^@\s]+@([^@\s.]+\.)+[a-z]{2,}$/.test(e)) fail(400, "Cette adresse e-mail n'est pas correcte (ex. prenom@gmail.com).");
+    if (ph && ph.replace(/\D/g, "").length < 8) fail(400, "Ce numéro de téléphone n'est pas complet (ex. +61 412 345 678).");
+    if (e) user.email = e; if (ph) mem.phone = ph; save(); return { ok: true, email: e, phone: ph };
+  }
   if (path === "/api/me/password") {
     if (user.password !== body.old) fail(400, "Ancien mot de passe incorrect.");
     user.password = body.new; save(); return { ok: true };

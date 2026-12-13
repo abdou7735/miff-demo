@@ -502,3 +502,4 @@ main.enter>*:nth-child(4){animation-delay:.12s}main.enter>*:nth-child(n+5){anima
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
   .tcheck{stroke-dashoffset:0}
 }
+.warnbar{background:#fff4e0;color:#8a5300;font-size:14px;padding:10px 14px}

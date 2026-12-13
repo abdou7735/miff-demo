@@ -48,7 +48,7 @@ const EMOJI_RE = /(\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictogra
 const EMO = {
   "🔒": "lock", "🔐": "shield", "🔑": "key", "🗝": "key", "✉": "mail", "🗑": "trash", "🌳": "tree", "💬": "chat", "➕": "plus",
   "✏": "edit", "📝": "edit", "📷": "camera", "👁": "eye", "👪": "users", "🧑‍🤝‍🧑": "users", "🤝": "users", "💍": "heart", "📁": "folder",
-  "🔢": "hash", "📇": "contact", "📥": "inbox", "⚠": "alert", "⛔": "ban", "❌": "ban", "✅": "check", "✓": "check", "✕": "x",
+  "🔢": "hash", "📇": "contact", "📥": "inbox", "⚠": "alert", "⛔": "ban", "❌": "ban", "✅": "check", "✓": "check", "✕": "x", "📧": "mail",
   "💾": "disk", "📦": "box", "⚡": "bolt", "📲": "phone", "📄": "doc", "🎂": "cake", "👶": "baby", "🎓": "grad", "🏠": "home",
   "➤": "send", "🔗": "link", "📎": "clip", "🖥": "server", "🗄": "server", "☁": "cloud", "🪪": "idcard", "🙂": "user", "👋": "user",
   "👤": "user", "🧑": "user", "👴": "user", "🖼": "image", "⛶": "expand", "🕘": "clock",
