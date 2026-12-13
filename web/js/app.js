@@ -48,6 +48,7 @@ const ROUTES = [
   [/^#\/contact$/, "E-mail et téléphone", "profil", () => V.viewContact(), "#/profil"],
   [/^#\/reglages$/, "Réglages", "profil", () => V.viewSettings(), "#/profil"],
   [/^#\/stockage$/, "Stockage", "profil", () => V.viewStorage(), "#/reglages"],
+  [/^#\/nas$/, "Brancher un NAS", "profil", () => V.viewNas(), "#/stockage"],
   [/^#\/a-verifier$/, "À vérifier", "documents", () => V.viewReview(), "#/documents"],
   [/^#\/visibilite$/, "Visibilité par défaut", "profil", () => V.viewVisibility(), "#/reglages"],
   [/^#\/cles$/, "Mes clés", "profil", () => V.viewKeys(), "#/reglages"],

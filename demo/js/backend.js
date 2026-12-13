@@ -690,6 +690,14 @@ export async function handle(method, url, body) {
       return { kind: db.storage.kind, cfg: mask(db.storage.kind, db.storage.cfg), move: { running: false, done: 0, total: 0, error: "" }, last_backup: db.storage.last_backup,
         documents: db.docs.length, size_mb: Math.round(db.docs.reduce((a, d) => a + (d.size || 0), 0) / 1e5) / 10, data_dir: "démo" };
     }
+    if (path === "/api/storage/detect") {
+      await new Promise((r) => setTimeout(r, 900));
+      let host = String(body.address || "").trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
+      if (!host) throw Object.assign(new Error("Tapez l'adresse du NAS."), { status: 400 });
+      if (/^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(host)) throw Object.assign(new Error("Cette adresse ne marche qu'à la maison. Activez l'accès à distance du NAS (étape 2) et utilisez son adresse Internet (ex. monnas.synology.me)."), { status: 400 });
+      if (!host.includes(".")) host += body.brand === "qnap" ? ".myqnapcloud.com" : ".synology.me";
+      return { ok: true, kind: "webdav", host, cfg: { url: `https://${host}:5006/${body.folder || "MemoDoc"}`, username: body.username, password: body.password } };
+    }
     if (path === "/api/storage/test") { check(body); await new Promise((r) => setTimeout(r, 600)); return body.kind === "local" ? { ok: true, free_gb: 1840.5 } : { ok: true }; }
     if (path === "/api/storage" && method === "PUT") { check(body); db.storage.kind = body.kind; db.storage.cfg = body.cfg || {}; save(); return { ok: true }; }
     if (path === "/api/storage/backup") { db.storage.last_backup = new Date().toISOString().slice(0, 19); save(); return { name: "sauvegarde/miff-" + db.storage.last_backup.slice(0, 10) + ".db" }; }
