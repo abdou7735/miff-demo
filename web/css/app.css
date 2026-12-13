@@ -521,11 +521,11 @@ body.kb .tabs{display:none}
 body.kb .composer{bottom:0;padding-bottom:8px}
 /* Discussion + clavier : l'écran = la partie visible au-dessus du clavier (en-tête, messages, barre d'écriture) */
 body.kb.inchat header.top{display:none}
-body.kb.inchat main{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;top:0;height:var(--vvh,100vh);
+@media (min-width:960px){body.kb.inchat main{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;top:0;height:var(--vvh,100vh);
   display:flex;flex-direction:column;padding:0 !important;overflow:hidden;z-index:20;background:var(--bg,#fff);box-sizing:border-box}
 body.kb.inchat main>.chathead{position:static;margin:0;flex:none;padding-top:max(10px,var(--safeT))}
 body.kb.inchat main>.msgs{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 18px}
-body.kb.inchat main>.composer{position:static;flex:none;margin:0;max-width:none}
+body.kb.inchat main>.composer{position:static;flex:none;margin:0;max-width:none}}
 
 /* Chat : répondre, épingler, appui long */
 .msg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative;touch-action:pan-y}
@@ -622,17 +622,20 @@ body.kb .composer .kbdown .chev{width:11px;height:11px;border-right:2.5px solid 
 html.kb,html.kb body{overflow:hidden;height:100%}
 
 /* Conversation (téléphone) : écran fixe. En haut le nom de la personne (toujours visible), au milieu les messages
-   (seuls à défiler, jamais sur le côté), en bas la barre d'écriture posée au-dessus des onglets. */
+   (seuls à défiler, jamais sur le côté), en bas la barre d'écriture posée au-dessus des onglets.
+   Pas de calque « fixe » dans un autre calque fixe : la discussion prend simplement la place de la page. */
 @media (max-width:959px){
   body.inchat header.top{display:none}
-  html:has(body.inchat),body.inchat{overflow:hidden;height:100%;overscroll-behavior:none}
-  body.inchat main{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;top:0;bottom:var(--tabsH,84px);height:auto;
-    display:flex;flex-direction:column;padding:0 !important;overflow:hidden;background:var(--bg);box-sizing:border-box;z-index:5}
+  body.inchat .app>main{position:relative;flex:1;min-height:0;height:auto;display:flex;flex-direction:column;
+    padding:0 0 var(--tabsH,84px) !important;overflow:hidden;background:var(--bg);z-index:auto;animation:none}
+  body.inchat main>*{animation:none !important}
   body.inchat main>.chathead{position:static;margin:0;flex:none;padding:calc(var(--safeT) + 8px) 14px 10px 6px;top:auto}
   body.inchat main>.pinbar{position:static;margin:0;flex:none}
-  body.inchat main>.msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 16px 12px;touch-action:pan-y}
+  body.inchat main>.msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 16px 12px}
   body.inchat main>.composer{position:static;flex:none;margin:0 8px 8px;width:auto;max-width:none;bottom:auto}
-  body.inchat.kb main{bottom:auto;height:var(--vvh,100vh)}
+  /* Clavier ouvert : l'appli entière = la partie visible au-dessus du clavier */
+  body.inchat.kb .app{height:var(--vvh,100%);bottom:auto}
+  body.inchat.kb .app>main{padding-bottom:0 !important}
   body.inchat.kb main>.composer{margin:0 8px 6px}
 }
 .chatback{display:grid;place-items:center;width:40px;height:40px;flex:none;color:var(--green);border-radius:50%}

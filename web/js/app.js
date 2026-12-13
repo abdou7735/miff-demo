@@ -5,6 +5,7 @@ import * as V from "./views.js";
 import { lockAtStart } from "./lock.js";
 import { checkShared } from "./share.js";
 import { startPush } from "./push.js";
+import "./diag.js";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
   if (st !== "denied") return;
