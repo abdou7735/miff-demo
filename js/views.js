@@ -1,11 +1,11 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797160220";
-import { openScanner } from "./scanner.js?v=1797160220";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797160220";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797160220";
-import { drawTree, familyView } from "./tree.js?v=1797160220";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797160220";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797160220";
+import { api } from "./api.js?v=1797161385";
+import { openScanner } from "./scanner.js?v=1797161385";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797161385";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797161385";
+import { drawTree, familyView } from "./tree.js?v=1797161385";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797161385";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797161385";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1805,7 +1805,26 @@ export async function refreshBadges() {
     if (!state.members.length && state.me) await loadMembers().catch(() => {});
     b.notifs = (b.notifs || 0) + birthdaysToday();
     document.querySelectorAll("[data-badge]").forEach((el) => { const n = b[el.dataset.badge] || 0; el.textContent = n > 9 ? "9+" : n; el.hidden = !n; });
+    const n = b.chats || 0;
+    if (n > lastChats && !document.hidden) showMessageBanner().catch(() => {});
+    lastChats = n;
   } catch {}
+}
+
+// Nouveau message : un bandeau en haut de l'écran, même sans les notifications du téléphone.
+let lastChats = 0, bannerTimer = 0;
+async function showMessageBanner() {
+  const chats = await api.get("/api/chats");
+  const c = chats.find((x) => x.unread > 0 && location.hash !== "#/chat/" + x.key);
+  if (!c) return;
+  document.querySelector(".msgbanner")?.remove();
+  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 250); };
+  const el = h("a", { class: "msgbanner", href: "#/chat/" + c.key, onclick: () => close() },
+    h("span", { class: "mb-ico" }, icon("chat")),
+    h("span", { class: "mb-txt" }, h("b", {}, c.unread > 1 ? `${c.name} · ${c.unread} nouveaux messages` : c.name), h("span", {}, c.last_text || "Nouveau message")));
+  document.body.append(el);
+  try { navigator.vibrate?.(60); } catch {}
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(close, 6000);
 }
 
 // ================================================================ Naissance
@@ -2236,7 +2255,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797160220")).default;
+  const qrcode = (await import("./qrcode.js?v=1797161385")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
