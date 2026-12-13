@@ -1,0 +1,22 @@
+name: Envoyer le dernier build aux testeurs
+on:
+  workflow_dispatch:
+    inputs:
+      attendre:
+        description: "Minutes à attendre que le build soit prêt"
+        required: false
+        default: "0"
+jobs:
+  distribuer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Groupe Famille + revue bêta
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8 }}
+          ATTENDRE: ${{ inputs.attendre }}
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 .github/scripts/distribuer.py
