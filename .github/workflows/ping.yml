@@ -9,6 +9,11 @@ jobs:
             curl -s -o /tmp/out -w "$u -> %{http_code} en %{time_total}s\n" -m 30 https://memodoc-production.up.railway.app$u || echo "$u -> échec"
             head -c 300 /tmp/out; echo
           done
+      - name: Écran de l'appli servi pour la mise à jour sans TestFlight
+        run: |
+          for u in /js/app.js /js/views.js /css/app.css; do
+            curl -s -D - -o /dev/null -H "Origin: capacitor://localhost" https://memodoc-production.up.railway.app$u | grep -iE "^HTTP|access-control-allow-origin|cache-control"
+          done
       - name: Vérification des adresses e-mail (DNS)
         run: |
           python3 - <<'PY'
