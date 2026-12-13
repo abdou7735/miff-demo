@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797157742";
-import { openScanner } from "./scanner.js?v=1797157742";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797157742";
-import { drawTree, familyView } from "./tree.js?v=1797157742";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797157742";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797157742";
+import { api } from "./api.js?v=1797158863";
+import { openScanner } from "./scanner.js?v=1797158863";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797158863";
+import { drawTree, familyView } from "./tree.js?v=1797158863";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797158863";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797158863";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -174,7 +174,7 @@ function codeLoginBtn(u, err) {
   api.get("/api/login/methods").then((m) => {
     if (!m.email && !m.phone) return;
     btn.hidden = false;
-    btn.textContent = m.email && m.phone ? "Recevoir un code (e-mail ou SMS)" : m.email ? "Recevoir un code par e-mail" : "Recevoir un code par SMS";
+    btn.textContent = m.email && m.phone ? "Recevoir un code (e-mail ou téléphone)" : m.email ? "Recevoir un code par e-mail" : "Recevoir un code sur mon téléphone";
   }).catch(() => {});
   btn.onclick = async () => {
     err.replaceChildren();
@@ -2180,7 +2180,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797157742")).default;
+  const qrcode = (await import("./qrcode.js?v=1797158863")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
