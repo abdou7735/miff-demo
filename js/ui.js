@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1797158863";
+import { api, DEMO, media } from "./api.js?v=1797159109";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -48,7 +48,7 @@ const EMOJI_RE = /(\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictogra
 const EMO = {
   "🔒": "lock", "🔐": "shield", "🔑": "key", "🗝": "key", "✉": "mail", "🗑": "trash", "🌳": "tree", "💬": "chat", "➕": "plus",
   "✏": "edit", "📝": "edit", "📷": "camera", "👁": "eye", "👪": "users", "🧑‍🤝‍🧑": "users", "🤝": "users", "💍": "heart", "📁": "folder",
-  "🔢": "hash", "📇": "contact", "📥": "inbox", "⚠": "alert", "⛔": "ban", "❌": "ban", "✅": "check", "✓": "check", "✕": "x",
+  "🔢": "hash", "📇": "contact", "📥": "inbox", "⚠": "alert", "⛔": "ban", "❌": "ban", "✅": "check", "✓": "check", "✕": "x", "📧": "mail",
   "💾": "disk", "📦": "box", "⚡": "bolt", "📲": "phone", "📄": "doc", "🎂": "cake", "👶": "baby", "🎓": "grad", "🏠": "home",
   "➤": "send", "🔗": "link", "📎": "clip", "🖥": "server", "🗄": "server", "☁": "cloud", "🪪": "idcard", "🙂": "user", "👋": "user",
   "👤": "user", "🧑": "user", "👴": "user", "🖼": "image", "⛶": "expand", "🕘": "clock",

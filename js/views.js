@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797158863";
-import { openScanner } from "./scanner.js?v=1797158863";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797158863";
-import { drawTree, familyView } from "./tree.js?v=1797158863";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797158863";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797158863";
+import { api } from "./api.js?v=1797159109";
+import { openScanner } from "./scanner.js?v=1797159109";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797159109";
+import { drawTree, familyView } from "./tree.js?v=1797159109";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797159109";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797159109";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -211,14 +211,44 @@ function codeStep(login) {
   setTimeout(() => code.focus(), 100);
 }
 
+// E-mail et numéro de téléphone : au moins l'un des deux, pour se connecter et retrouver son compte.
+function contactFields(v = {}) {
+  const email = h("input", { class: "field", type: "email", inputmode: "email", autocomplete: "email", autocapitalize: "none", placeholder: "ex. prenom@gmail.com", value: v.email || "" });
+  const phone = h("input", { class: "field", type: "tel", inputmode: "tel", autocomplete: "tel", placeholder: "ex. +61 412 345 678", value: v.phone || "" });
+  return {
+    el: h("div", {}, h("label", { class: "lbl" }, "Adresse e-mail"), email,
+      h("label", { class: "lbl" }, "Numéro de téléphone"), phone,
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Au moins l'un des deux. Il sert à vous connecter et à retrouver votre compte si vous oubliez votre mot de passe.")),
+    values: () => ({ email: email.value.trim(), phone: phone.value.trim() }),
+    ok: () => { if (email.value.trim() || phone.value.trim()) return true; email.focus(); throw new Error("Indiquez votre adresse e-mail ou votre numéro de téléphone (au moins l'un des deux)."); },
+  };
+}
+
+// Page « Mon e-mail et mon numéro » (aussi ouverte depuis le rappel).
+export async function viewContact() {
+  const cur = await api.get("/api/me/contact");
+  const cf = contactFields(cur);
+  const err = h("div");
+  return h("form", { class: "card", onsubmit: async (e) => {
+    e.preventDefault(); err.replaceChildren();
+    try { cf.ok(); await api.put("/api/me/contact", cf.values()); state.me.needs_contact = false; toast("Enregistré"); location.hash = "#/profil"; }
+    catch (x) { err.replaceChildren(errBox(x)); }
+  } },
+    h("h3", { style: "margin-top:0" }, "📧 Mon e-mail et mon numéro"),
+    h("p", { class: "small muted" }, "Vous pourrez vous connecter avec l'un ou l'autre (en plus de votre identifiant). Ils ne sont visibles que par vous, sauf si vous choisissez de les montrer sur votre fiche."),
+    cf.el, err, h("button", { class: "btn", type: "submit" }, "Enregistrer"));
+}
+
 export function viewSetup() {
   const f = {};
   const inp = (k, attrs = {}) => (f[k] = h("input", { class: "field", id: k, ...attrs }));
   const err = h("div");
+  const cf = contactFields();
   const go = async (e) => {
     e.preventDefault(); err.replaceChildren();
     try {
-      await api.post("/api/setup", { first_name: f.first.value, last_name: f.last.value, sex: f.sex.value, username: f.user.value, password: f.pass.value });
+      cf.ok();
+      await api.post("/api/setup", { first_name: f.first.value, last_name: f.last.value, sex: f.sex.value, username: f.user.value, password: f.pass.value, ...cf.values() });
       location.hash = "#/ajouter-famille"; location.reload();
     } catch (x) { err.replaceChildren(errBox(x)); err.scrollIntoView({ behavior: "smooth" }); }
   };
@@ -231,7 +261,7 @@ export function viewSetup() {
     h("label", { class: "lbl", for: "sex" }, "Vous êtes"), (f.sex = h("select", { class: "field", id: "sex" }, h("option", { value: "M" }, "Un homme"), h("option", { value: "F" }, "Une femme"))),
     h("label", { class: "lbl", for: "user" }, "Identifiant de connexion"), inp("user", { required: true, autocapitalize: "none", placeholder: "ex. ibra" }),
     h("label", { class: "lbl", for: "pass" }, "Mot de passe (8 caractères minimum)"), inp("pass", { type: "password", required: true, minlength: 8, autocomplete: "new-password" }),
-    err, h("button", { class: "btn", type: "submit" }, "Créer ma famille"),
+    cf.el, err, h("button", { class: "btn", type: "submit" }, "Créer ma famille"),
     h("div", { class: "card", style: "margin-top:18px" }, h("h3", {}, "Rejoindre une famille"),
       h("p", { class: "small muted", style: "margin:0" }, "Un proche vous a invité ? Ouvrez le lien d'invitation ou le lien « code famille » qu'il vous a envoyé : il vous mène directement à sa famille.")),
     importBox());
@@ -244,9 +274,10 @@ export async function viewInvite(token) {
   const u = h("input", { class: "field", id: "u", autocapitalize: "none", value: info.first_name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "") });
   const p = h("input", { class: "field", id: "p", type: "password", minlength: 8, required: true, autocomplete: "new-password" });
   const err = h("div");
+  const cf = contactFields();
   return h("form", { class: "login", onsubmit: async (e) => {
     e.preventDefault(); err.replaceChildren();
-    try { await api.post(`/api/invites/${encodeURIComponent(token)}/accept`, { username: u.value, password: p.value }); location.hash = "#/arbre"; location.reload(); }
+    try { cf.ok(); await api.post(`/api/invites/${encodeURIComponent(token)}/accept`, { username: u.value, password: p.value, ...cf.values() }); location.hash = "#/arbre"; location.reload(); }
     catch (x) { err.replaceChildren(errBox(x)); }
   } },
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
@@ -254,7 +285,7 @@ export async function viewInvite(token) {
     h("p", {}, "La famille vous invite sur MemoDoc. Choisissez votre identifiant et votre mot de passe."),
     h("label", { class: "lbl", for: "u" }, "Identifiant"), u,
     h("label", { class: "lbl", for: "p" }, "Mot de passe (8 caractères minimum)"), p,
-    err, h("button", { class: "btn", type: "submit" }, "Créer mon compte"));
+    cf.el, err, h("button", { class: "btn", type: "submit" }, "Créer mon compte"));
 }
 
 // ================================================================ Arbre et fiches
@@ -1521,6 +1552,8 @@ export async function viewSettings() {
   const out = [
     ...demoBlock,
     h("div", { class: "prof" }, av(me.member, "big"), h("div", {}, h("h2", {}, fullName(me.member)), h("div", { class: "muted" }, `Identifiant : ${me.username}${me.is_admin ? " · administrateur" : ""}`))),
+    h("a", { class: "card autolink", href: "#/contact" }, h("h3", { style: "margin:0" }, "📧 Mon e-mail et mon numéro"),
+      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Pour vous connecter avec l'un ou l'autre, et retrouver votre compte.")),
     lazy(lockCard()),
     me.is_admin ? h("a", { class: "card autolink", href: "#/stockage" }, h("h3", { style: "margin:0" }, "💾 Où ranger les documents"),
       h("p", { class: "small muted", style: "margin:4px 0 0" }, "NAS, PC, Supabase ou cloud : choisissez l'espace de stockage de la famille et ses sauvegardes.")) : null,
@@ -2180,7 +2213,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797158863")).default;
+  const qrcode = (await import("./qrcode.js?v=1797159109")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -2212,12 +2245,14 @@ export async function viewJoin(code0 = "") {
     const p = h("input", { class: "field", type: "password", minlength: 8, required: true, autocomplete: "new-password" });
     fn.oninput = () => { u.value = fn.value.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""); };
     const err2 = h("div");
+    const cf = contactFields();
     wrap.replaceChildren(h("form", { onsubmit: async (e) => {
       e.preventDefault(); err2.replaceChildren();
       try {
+        cf.ok();
         const fd = new FormData();
         Object.entries({ first_name: fn.value, last_name: ln.value, sex: sex.value, birth_date: bd.value, relation: rel.value,
-          rel_member_id: who.value, note: note.value, username: u.value, password: p.value }).forEach(([k, v]) => fd.append(k, v));
+          rel_member_id: who.value, note: note.value, username: u.value, password: p.value, ...cf.values() }).forEach(([k, v]) => fd.append(k, v));
         if (idPick.file) fd.append("id_photo", idPick.file, "identite.jpg");
         if (facePick.file) fd.append("face_photo", facePick.file, "visage.jpg");
         await api.form(`/api/join/${encodeURIComponent(code)}`, fd);
@@ -2237,7 +2272,7 @@ export async function viewJoin(code0 = "") {
       h("p", { class: "small muted", style: "margin:0 0 8px" }, "Pas obligatoire, mais ça aide le chef de famille à vous reconnaître et à accepter plus vite. Vos photos ne sont vues que par les chefs de famille et sont effacées dès qu'ils ont répondu."),
       h("div", { class: "verifgrid" }, idPick.el, facePick.el),
       h("label", { class: "lbl" }, "Identifiant"), u, h("label", { class: "lbl" }, "Mot de passe (8 caractères minimum)"), p,
-      err2, h("button", { class: "btn", type: "submit" }, "Envoyer ma demande"),
+      cf.el, err2, h("button", { class: "btn", type: "submit" }, "Envoyer ma demande"),
       h("a", { class: "btn ghost", href: "#/connexion", onclick: () => setTimeout(() => location.reload(), 0) }, "Annuler")));
   };
   wrap.replaceChildren(h("form", { onsubmit: step1 },
