@@ -1,10 +1,10 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797174788";
-import { errBox, h, icon, initials, toast } from "./ui.js?v=1797174788";
-import * as V from "./views.js?v=1797174788";
-import { lockAtStart } from "./lock.js?v=1797174788";
-import { checkShared } from "./share.js?v=1797174788";
-import { startPush } from "./push.js?v=1797174788";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797176296";
+import { errBox, h, icon, initials, toast } from "./ui.js?v=1797176296";
+import * as V from "./views.js?v=1797176296";
+import { lockAtStart } from "./lock.js?v=1797176296";
+import { checkShared } from "./share.js?v=1797176296";
+import { startPush } from "./push.js?v=1797176296";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
   if (st !== "denied") return;
@@ -104,6 +104,12 @@ async function route() {
   const me = V.state.me;
   // Écran déjà vu : on le remontre tout de suite, puis on le remplace par la version à jour.
   // Sinon, la roue n'apparaît que si le chargement dure.
+  // Dès qu'on change de page : on range le clavier et on enlève tout état « discussion » ou calque restant,
+  // pour qu'aucune page ne reste bloquée (onglets cachés, écran figé).
+  if (document.activeElement && document.activeElement !== document.body) { try { document.activeElement.blur(); } catch {} }
+  document.body.classList.remove("kb"); document.documentElement.classList.remove("kb");
+  document.body.classList.toggle("inchat", hash.startsWith("#/chat/"));
+  document.querySelectorAll(".ctx,.sendghost").forEach((x) => x.remove());
   const cached = viewCache.get(hash);
   const main = h("main", {}, ...(cached || []));
   let spin = null;
@@ -142,6 +148,8 @@ async function route() {
 }
 let warmed = false;
 setInterval(() => { if (V.state.me && document.visibilityState === "visible") V.refreshBadges(); }, 15000);
+// Retour dans l'appli : jamais de clavier « fantôme » qui cache les onglets.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(fitViewport, 300); });
 // Retour dans l'appli : on regarde tout de suite s'il y a de nouveaux messages.
 document.addEventListener("visibilitychange", () => { if (V.state.me && document.visibilityState === "visible") V.refreshBadges(); });
 
@@ -187,6 +195,10 @@ const vv = window.visualViewport;
 function fitViewport() {
   if (!vv) return;
   document.documentElement.style.setProperty("--vvh", vv.height + "px");
+  // Mode clavier resté alors que plus rien n'est en train d'être écrit (app mise en arrière-plan, champ retiré…) : on l'enlève.
+  if (document.body.classList.contains("kb") && !document.activeElement?.closest?.(".composer")) {
+    document.body.classList.remove("kb"); document.documentElement.classList.remove("kb");
+  }
   // Clavier ouvert : l'iPhone essaie de faire glisser la page ; on la garde en place (le chat occupe déjà la partie visible).
   if (document.body.classList.contains("kb")) {
     if (window.scrollY || vv.offsetTop) window.scrollTo(0, 0);
