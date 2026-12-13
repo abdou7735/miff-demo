@@ -1,11 +1,11 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797162644";
-import { openScanner } from "./scanner.js?v=1797162644";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797162644";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797162644";
-import { drawTree, familyView } from "./tree.js?v=1797162644";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797162644";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797162644";
+import { api } from "./api.js?v=1797163123";
+import { openScanner } from "./scanner.js?v=1797163123";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797163123";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797163123";
+import { drawTree, familyView } from "./tree.js?v=1797163123";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797163123";
+import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797163123";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1823,6 +1823,7 @@ async function showMessageBanner() {
     h("span", { class: "mb-ico" }, icon("chat")),
     h("span", { class: "mb-txt" }, h("b", {}, c.unread > 1 ? `${c.name} · ${c.unread} nouveaux messages` : c.name), h("span", {}, c.last_text || "Nouveau message")));
   document.body.append(el);
+  chime("in");
   try { navigator.vibrate?.(60); } catch {}
   clearTimeout(bannerTimer); bannerTimer = setTimeout(close, 6000);
 }
@@ -1962,10 +1963,13 @@ export async function viewChat(key) {
       m.text ? h("span", { class: "txt" }, m.text) : null,
       h("small", { class: "time" }, timeShort(m.at)));
   };
+  const toBottom = () => { window.scrollTo(0, document.body.scrollHeight); list.scrollTop = list.scrollHeight; };
   const paint = (msgs) => {
-    const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
-    for (const m of msgs) if (m.id > lastId) { list.append(bubble(m)); lastId = m.id; }
-    if (atBottom || !paint.done) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+    const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80 || list.scrollTop + list.clientHeight >= list.scrollHeight - 80;
+    let incoming = false;
+    for (const m of msgs) if (m.id > lastId) { list.append(bubble(m)); if (paint.done && !m.mine) incoming = true; lastId = m.id; }
+    if (incoming) chime("in");
+    if (atBottom || !paint.done) requestAnimationFrame(toBottom);
     paint.done = true;
   };
   const reload = async () => { const d = await api.get(`/api/chats/${encodeURIComponent(key)}`); list.replaceChildren(); lastId = 0; paint(d.messages); refreshBadges(); };
@@ -1988,10 +1992,11 @@ export async function viewChat(key) {
     if (docId) fd.append("doc_id", docId);
     try {
       await api.form(`/api/chats/${encodeURIComponent(key)}`, fd);
+      chime("out");
       if (!file && !docId) text.value = "";
       img.value = "";
       const d = await api.get(`/api/chats/${encodeURIComponent(key)}`); list.querySelector(".empty")?.remove(); paint(d.messages);
-      window.scrollTo(0, document.body.scrollHeight);
+      toBottom();
     } catch (x) { toast(x.message); }
   }
   async function shareDoc() {
@@ -2255,7 +2260,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797162644")).default;
+  const qrcode = (await import("./qrcode.js?v=1797163123")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1797162644";
+import { api, DEMO, media } from "./api.js?v=1797163123";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -232,4 +232,28 @@ export async function fitJpeg(file, max = 2400) {
   const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
   return await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.92));
+}
+
+// Petits sons du chat : « envoyé » (bref) et « reçu » (deux notes). Joués avec le haut-parleur du téléphone, sans fichier.
+let actx = null;
+function audio() {
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C) return null;
+  if (!actx) actx = new C();
+  if (actx.state === "suspended") actx.resume().catch(() => {});
+  return actx;
+}
+// iPhone : le son n'est permis qu'après un premier toucher de l'écran.
+["touchstart", "pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, () => audio(), { once: true, passive: true }));
+export function chime(kind = "in") {
+  try {
+    const a = audio(); if (!a) return;
+    const notes = kind === "out" ? [[880, 0, 0.09]] : [[660, 0, 0.12], [990, 0.13, 0.18]];
+    for (const [f, t0, d] of notes) {
+      const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + t0;
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+    }
+  } catch {}
 }
