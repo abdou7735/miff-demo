@@ -1,11 +1,11 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797174280";
-import { openScanner } from "./scanner.js?v=1797174280";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797174280";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797174280";
-import { drawTree, familyView } from "./tree.js?v=1797174280";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797174280";
-import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797174280";
+import { api } from "./api.js?v=1797174788";
+import { openScanner } from "./scanner.js?v=1797174788";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797174788";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797174788";
+import { drawTree, familyView } from "./tree.js?v=1797174788";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797174788";
+import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797174788";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -1888,6 +1888,34 @@ function flyIn(el, from) {
     { transform: "none", opacity: 1 },
   ], { duration: 480, easing: "cubic-bezier(.2,.8,.2,1)" });
 }
+// Envoi d'un texte : le texte quitte la barre, s'envole en arc vers sa place, puis la bulle « pop » avec un halo.
+function sendFly(bubble, field, btn, txt, file) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !bubble.animate) return;
+  const to = bubble.getBoundingClientRect(), fr = field.getBoundingClientRect();
+  if (!to.width) return;
+  btn?.animate([{ transform: "scale(1) rotate(0)" }, { transform: "scale(.7) rotate(-25deg)" }, { transform: "translateX(6px) scale(1.15) rotate(0)" }, { transform: "none" }], { duration: 420, easing: "ease-out" });
+  const ghost = h("div", { class: "sendghost" }, file ? "📷 Photo" : txt.slice(0, 120));
+  document.body.append(ghost);
+  const g = ghost.getBoundingClientRect();
+  const x0 = fr.left + 14, y0 = fr.top + fr.height / 2 - g.height / 2;
+  const x1 = to.right - g.width, y1 = to.top + to.height / 2 - g.height / 2;
+  const mx = (x0 + x1) / 2 + 30, my = Math.min(y0, y1) - 60;
+  ghost.style.left = "0px"; ghost.style.top = "0px";
+  bubble.style.opacity = "0";
+  const anim = ghost.animate([
+    { transform: `translate(${x0}px,${y0}px) scale(.85)`, opacity: 0.4, filter: "blur(1px)", background: "#1f6a4b", color: "#fff" },
+    { transform: `translate(${mx}px,${my}px) scale(1.08) rotate(-3deg)`, opacity: 1, filter: "blur(0)", offset: 0.5, background: "#1f6a4b", color: "#fff" },
+    { transform: `translate(${x1}px,${y1}px) scale(1)`, opacity: 1, filter: "blur(0)", background: "#e3f2ea", color: "#14201a" },
+  ], { duration: 520, easing: "cubic-bezier(.3,.7,.2,1)", fill: "forwards" });
+  anim.onfinish = () => {
+    ghost.remove();
+    const live = bubble.isConnected ? bubble : document.querySelector(".msgs .msg.mine:last-of-type");
+    if (!live) return;
+    live.style.opacity = "";
+    live.animate([{ transform: "scale(.9)" }, { transform: "scale(1.06)" }, { transform: "none" }], { duration: 300, easing: "ease-out" });
+    live.classList.add("halo"); setTimeout(() => live.classList.remove("halo"), 700);
+  };
+}
 const QUICK_REACTS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 const MORE_REACTS = ["🙏", "🔥", "🎉", "👏", "😍", "🥰", "😅", "🤣", "😭", "🤲", "💯", "👀", "🙌", "😘", "🤔", "😁", "💪", "✅"];
 const BIG_EMOJI = /^(?:\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*\s*){1,3}$/u;
@@ -2205,7 +2233,7 @@ export async function viewChat(key) {
       h("small", { class: "time" }, "Envoi…"));
     list.querySelector(".empty")?.remove(); list.querySelector(".seen")?.remove();
     list.append(temp); toBottom();
-    flyIn(temp, from?.rect || text.getBoundingClientRect());
+    if (from?.rect) flyIn(temp, from.rect); else sendFly(temp, text, sendBtn, body.trim(), file);
     if (!file && !docId) { text.value = ""; grow(); }
     const keepReply = replyTo; setReply(null);
     chime("out");
@@ -2213,7 +2241,9 @@ export async function viewChat(key) {
       await api.form(`/api/chats/${encodeURIComponent(key)}`, fd);
       img.value = "";
       const d = await api.get(`/api/chats/${encodeURIComponent(key)}`);
+      const flying = temp.style.opacity === "0";
       temp.remove(); paint.quiet = true; paint(d.messages); paint.quiet = false; toBottom();
+      if (flying && document.querySelector(".sendghost")) { const last = [...list.querySelectorAll(".msg.mine")].pop(); if (last) last.style.opacity = "0"; }
     } catch (x) {
       temp.remove(); toast(x.message);
       if (!file && !docId) { text.value = body; grow(); }
@@ -2494,7 +2524,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797174280")).default;
+  const qrcode = (await import("./qrcode.js?v=1797174788")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });

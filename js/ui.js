@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1797174280";
+import { api, DEMO, media } from "./api.js?v=1797174788";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -278,3 +278,19 @@ export function chime(kind = "in") {
     }
   } catch {}
 }
+
+// Chaque bouton réagit au toucher : une onde part du doigt.
+const RIP = "button,.btn,a.card,.doc,.chatrow,.tabs a,.chip,.menuitem,.choice,.chatback,.linkbtn";
+document.addEventListener("pointerdown", (e) => {
+  const b = e.target.closest?.(RIP);
+  if (!b || b.disabled || b.closest(".treetools,.ctx")) return;
+  const r = b.getBoundingClientRect();
+  if (!r.width || r.width > 700) return;
+  if (getComputedStyle(b).position === "static") b.style.position = "relative";
+  const wrap = document.createElement("span"); wrap.className = "rip";
+  const dot = document.createElement("i");
+  const d = Math.hypot(r.width, r.height) * 2;
+  dot.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  wrap.append(dot); b.append(wrap);
+  setTimeout(() => wrap.remove(), 650);
+}, { passive: true });

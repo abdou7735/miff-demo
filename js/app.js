@@ -1,10 +1,10 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797174280";
-import { errBox, h, icon, initials, toast } from "./ui.js?v=1797174280";
-import * as V from "./views.js?v=1797174280";
-import { lockAtStart } from "./lock.js?v=1797174280";
-import { checkShared } from "./share.js?v=1797174280";
-import { startPush } from "./push.js?v=1797174280";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797174788";
+import { errBox, h, icon, initials, toast } from "./ui.js?v=1797174788";
+import * as V from "./views.js?v=1797174788";
+import { lockAtStart } from "./lock.js?v=1797174788";
+import { checkShared } from "./share.js?v=1797174788";
+import { startPush } from "./push.js?v=1797174788";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
   if (st !== "denied") return;
@@ -16,6 +16,18 @@ function pushReminder(st) {
 let pushStarted = false;
 
 const app = document.getElementById("app");
+
+// iPhone (app) : si l'écran utile est déjà réduit sous la barre d'état et au-dessus de la barre du bas,
+// la zone sûre est déjà appliquée par l'app : on ne l'ajoute pas une deuxième fois.
+function checkInsets() {
+  if (!NATIVE || !/iPhone|iPad|iPod/.test(navigator.userAgent)) return;
+  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const sh = Math.max(screen.height, screen.width), sw = Math.min(screen.height, screen.width);
+  const full = innerHeight > innerWidth ? sh : sw;
+  document.documentElement.classList.toggle("insetd", full - innerHeight > 40);
+}
+checkInsets();
+addEventListener("orientationchange", () => setTimeout(checkInsets, 300));
 
 if ("serviceWorker" in navigator && window.isSecureContext && !window.Capacitor) {
   try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch {}
@@ -32,7 +44,7 @@ const ROUTES = [
   [/^#\/verifier$/, "Vérifier", "ajouter", () => V.viewVerify(), "#/ajouter"],
   [/^#\/verifier\/([0-9a-f]{32})$/, "Vérifier", "ajouter", (m) => V.viewVerifyJob(m[1]), "#/ajouter"],
   [/^#\/profil$/, "Mon profil", "profil", () => V.viewPerson(V.state.me.member.id)],
-  [/^#\/contact$/, "Mon e-mail et mon numéro", "profil", () => V.viewContact(), "#/profil"],
+  [/^#\/contact$/, "E-mail et téléphone", "profil", () => V.viewContact(), "#/profil"],
   [/^#\/reglages$/, "Réglages", "profil", () => V.viewSettings(), "#/profil"],
   [/^#\/stockage$/, "Stockage", "profil", () => V.viewStorage(), "#/reglages"],
   [/^#\/a-verifier$/, "À vérifier", "documents", () => V.viewReview(), "#/documents"],
@@ -96,7 +108,7 @@ async function route() {
   const main = h("main", {}, ...(cached || []));
   let spin = null;
   if (!cached) spin = setTimeout(() => { if (id === renderId && !main.childNodes.length) main.append(h("div", { class: "spinner" })); }, 350);
-  const backBtn = back ? h("button", { class: "back", onclick: () => (back === "back" ? history.back() : (location.hash = back)) }, icon("back"), "Retour") : null;
+  const backBtn = back ? h("div", { class: "topl" }, h("button", { class: "back", "aria-label": "Retour", onclick: () => (back === "back" ? history.back() : (location.hash = back)) }, icon("back")), h("h1", { class: "subt" }, title)) : null;
   const header = h("header", { class: "top" }, backBtn || h("h1", {}, title),
     h("div", { class: "topr" },
       hash === "#/profil" ? h("a", { class: "bell gearbtn", href: "#/reglages", "aria-label": "Réglages", title: "Réglages" }, icon("gear"), h("span", {}, "Réglages")) : null,
