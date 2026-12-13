@@ -1869,6 +1869,19 @@ export function birthSheet() {
 export const dmKey = (a, b) => `dm:${Math.min(a, b)}-${Math.max(a, b)}`;
 
 // ---- Chat : petits outils
+// Animation « la bulle vole » : de l'endroit d'où vient le message (champ, document choisi) jusqu'à sa place.
+function flyIn(el, from) {
+  if (!from || matchMedia("(prefers-reduced-motion: reduce)").matches || !el.animate) return;
+  const to = el.getBoundingClientRect();
+  if (!to.width) return;
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const sc = Math.max(0.35, Math.min(1, from.width / to.width));
+  el.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0.6, borderRadius: "18px" },
+    { transform: "translate(0,0) scale(1.04)", opacity: 1, offset: 0.8 },
+    { transform: "none", opacity: 1 },
+  ], { duration: 480, easing: "cubic-bezier(.2,.8,.2,1)" });
+}
 const QUICK_REACTS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 const MORE_REACTS = ["🙏", "🔥", "🎉", "👏", "😍", "🥰", "😅", "🤣", "😭", "🤲", "💯", "👀", "🙌", "😘", "🤔", "😁", "💪", "✅"];
 const BIG_EMOJI = /^(?:\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*\s*){1,3}$/u;
@@ -2113,6 +2126,7 @@ export async function viewChat(key) {
       const el = bubble(m);
       const p = paint.prev;
       if (p && p.from_member === m.from_member && m.at && p.at && toDate(m.at) - toDate(p.at) < 5 * 60e3 && el.classList?.contains("msg")) el.classList.add("cont");
+      if (paint.done && !paint.quiet && el.classList) el.classList.add("enter");
       list.append(el); paint.prev = m;
       if (paint.done && !paint.quiet && !m.mine) incoming = true; lastId = m.id;
     }
@@ -2168,28 +2182,43 @@ export async function viewChat(key) {
   text.addEventListener("input", grow);
   if (state.draft && state.draft.key === key) { text.value = state.draft.text; state.draft = null; setTimeout(() => text.focus(), 300); }
   const img = h("input", { type: "file", accept: "image/*", hidden: true, onchange: () => { if (img.files[0]) send(img.files[0]); } });
-  async function send(file, docId) {
+  // Envoi : la bulle apparaît tout de suite (en volant depuis le champ ou depuis le document choisi), puis le vrai message la remplace.
+  async function send(file, docId, from) {
     if (!file && !docId && !text.value.trim()) return;
     const fd = new FormData();
-    fd.append("text", file || docId ? "" : text.value);
+    const body = text.value;
+    fd.append("text", file || docId ? "" : body);
     if (file) fd.append("image", file);
     if (docId) fd.append("doc_id", docId);
     if (replyTo) fd.append("reply_to", String(replyTo.id));
+    const temp = h("div", { class: "msg mine pending" },
+      replyTo ? h("div", { class: "quote" }, h("b", {}, replyTo.mine ? "Vous" : replyTo.from_name), h("span", {}, rawText(preview(replyTo)))) : null,
+      docId ? h("div", { class: "mdoc" }, h("span", { class: "ic" }, "PDF"), h("span", {}, from?.title || "Document")) : null,
+      file ? h("span", { class: "txt" }, rawText("📷 Photo")) : null,
+      !file && !docId ? h("span", { class: "txt" }, richText(body.trim())) : null,
+      h("small", { class: "time" }, "Envoi…"));
+    list.querySelector(".empty")?.remove(); list.querySelector(".seen")?.remove();
+    list.append(temp); toBottom();
+    flyIn(temp, from?.rect || text.getBoundingClientRect());
+    if (!file && !docId) { text.value = ""; grow(); }
+    const keepReply = replyTo; setReply(null);
+    chime("out");
     try {
       await api.form(`/api/chats/${encodeURIComponent(key)}`, fd);
-      chime("out");
-      setReply(null);
-      if (!file && !docId) { text.value = ""; grow(); }
       img.value = "";
-      const d = await api.get(`/api/chats/${encodeURIComponent(key)}`); list.querySelector(".empty")?.remove(); paint(d.messages);
-      toBottom();
-    } catch (x) { toast(x.message); }
+      const d = await api.get(`/api/chats/${encodeURIComponent(key)}`);
+      temp.remove(); paint.quiet = true; paint(d.messages); paint.quiet = false; toBottom();
+    } catch (x) {
+      temp.remove(); toast(x.message);
+      if (!file && !docId) { text.value = body; grow(); }
+      setReply(keepReply);
+    }
   }
   async function shareDoc() {
     const docs = await api.get("/api/documents?scope=mine");
     const close = sheet(h("h2", {}, "Partager un document"),
       h("p", { class: "small muted", style: "margin-top:0" }, "Le document reste protégé : seuls ceux qui ont déjà le droit de le voir pourront l'ouvrir. Les autres pourront demander l'accès."),
-      docs.length ? h("div", { class: "card" }, docs.map((d) => h("button", { class: "doc", style: "width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left", onclick: () => { close(); send(null, d.id); } },
+      docs.length ? h("div", { class: "card" }, docs.map((d) => h("button", { class: "doc", style: "width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left", onclick: (e) => { const rect = e.currentTarget.getBoundingClientRect(); close(); send(null, d.id, { rect, title: d.title }); } },
         h("span", { class: "ic" }, "PDF"), h("span", {}, h("b", {}, d.title), h("span", { class: "m" }, d.folder_name))))) : h("div", { class: "empty" }, "Vous n'avez encore ajouté aucun document."),
       h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
   }

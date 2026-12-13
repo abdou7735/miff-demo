@@ -196,3 +196,12 @@ document.addEventListener("focusout", (e) => {
     window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight - bottom));
   }, 100);
 });
+
+// Hauteur réelle de la barre d'onglets (elle change selon le téléphone) : la barre d'écriture du chat se pose juste au-dessus.
+function measureTabs() {
+  const t = document.querySelector("nav.tabs");
+  if (t && t.offsetHeight) document.documentElement.style.setProperty("--tabsH", t.offsetHeight + "px");
+}
+new MutationObserver(measureTabs).observe(document.body, { childList: true, subtree: false });
+window.addEventListener("resize", measureTabs);
+setTimeout(measureTabs, 300); setInterval(measureTabs, 2000);
