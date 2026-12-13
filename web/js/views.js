@@ -2230,7 +2230,7 @@ export async function viewChat(key) {
   }
   const names = data.members.map((i) => M(i)?.first_name).filter(Boolean);
   return [
-    h("div", { class: "chathead" }, data.kind === "dm" ? av(M(data.members.find((i) => i !== state.me.member.id))) : h("span", { class: "av grp" }, data.kind === "family" ? "🏠" : "💬"),
+    h("div", { class: "chathead" }, h("a", { class: "chatback", href: "#/chat", "aria-label": "Toutes les discussions" }, icon("back")), data.kind === "dm" ? av(M(data.members.find((i) => i !== state.me.member.id))) : h("span", { class: "av grp" }, data.kind === "family" ? "🏠" : "💬"),
       h("div", { style: "flex:1" }, h("h2", {}, data.name), h("div", { class: "small muted" }, data.kind === "dm" ? "Conversation privée" : `${names.length} personnes`)),
       data.kind === "family" ? h("button", { class: "chatadd", "aria-label": "Ajouter un membre à la famille", title: "Ajouter un membre à la famille", onclick: () => addMemberSheet() }, "+") : null),
     pinBar,
