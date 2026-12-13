@@ -174,7 +174,7 @@ function codeLoginBtn(u, err) {
   api.get("/api/login/methods").then((m) => {
     if (!m.email && !m.phone) return;
     btn.hidden = false;
-    btn.textContent = m.email && m.phone ? "Recevoir un code (e-mail ou SMS)" : m.email ? "Recevoir un code par e-mail" : "Recevoir un code par SMS";
+    btn.textContent = m.email && m.phone ? "Recevoir un code (e-mail ou téléphone)" : m.email ? "Recevoir un code par e-mail" : "Recevoir un code sur mon téléphone";
   }).catch(() => {});
   btn.onclick = async () => {
     err.replaceChildren();
