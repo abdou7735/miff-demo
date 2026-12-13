@@ -2,6 +2,7 @@
 // L'appli demande la permission une fois, puis donne au serveur l'adresse de ce téléphone chez Apple.
 // Toucher une notification ouvre la bonne page (message, document, réglages…).
 import { api, NATIVE } from "./api.js";
+import { report } from "./diag.js";
 
 const cap = window.Capacitor;
 let plugin = null, started = false;
@@ -21,7 +22,10 @@ export async function pushState() {
 
 export async function startPush({ ask = true } = {}) {
   const p = P();
-  if (!p) return "none";
+  if (!p) {
+    if (NATIVE) report("push", `module absent : plateforme=${cap?.getPlatform?.()} dispo=${cap?.isPluginAvailable?.("PushNotifications")}`);
+    return "none";
+  }
   if (!started) {
     started = true;
     p.addListener("registration", (t) => { localStorage.setItem("miff-push-token", t.value); api.post("/api/push/register", { token: t.value, platform: "ios" }).catch(() => {}); });
@@ -39,7 +43,8 @@ export async function startPush({ ask = true } = {}) {
   if (st.startsWith("prompt") && ask) { try { st = (await p.requestPermissions()).receive; } catch { /* refusé */ } }
   let err = "";
   if (st === "granted") { try { await p.register(); } catch (e) { err = String(e?.message || e); localStorage.setItem("miff-push-last", err); } }
-  api.post("/api/push/client-log", { state: String(st), error: err }).catch(() => {});
+  api.post("/api/push/client-log", { state: String(st), error: err }).catch((e) => report("push", `client-log: ${e?.message || e}`));
+  report("push", `état=${st}${err ? " erreur=" + err : ""}`);
   return st;
 }
 
