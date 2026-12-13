@@ -1,10 +1,10 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797127607";
-import { openScanner } from "./scanner.js?v=1797127607";
-import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797127607";
-import { drawTree, familyView } from "./tree.js?v=1797127607";
-import { api as _a, DEMO, NATIVE, media, server } from "./api.js?v=1797127607";
-import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797127607";
+import { api } from "./api.js?v=1797157165";
+import { openScanner } from "./scanner.js?v=1797157165";
+import { lockEnabled, lockInfo, lockSupported, setLockEnabled, testLock } from "./lock.js?v=1797157165";
+import { drawTree, familyView } from "./tree.js?v=1797157165";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797157165";
+import { apiImg, apiLink, ask, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797157165";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -161,7 +161,7 @@ export function viewLogin() {
     h("label", { class: "lbl", for: "p" }, "Mot de passe"), p, codeBox,
     err, h("button", { class: "btn", type: "submit" }, "Se connecter"),
     h("button", { type: "button", class: "linkbtn", onclick: () => forgotSheet(u.value) }, "Mot de passe oublié ?"),
-    NATIVE ? h("p", { class: "small muted", style: "margin-top:14px" }, "Serveur : ", server.url, " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); localStorage.removeItem("miff-server"); location.reload(); } }, "changer")) : null,
+    NATIVE ? h("p", { class: "small muted", style: "margin-top:14px" }, "Serveur : ", server.url, " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); localStorage.setItem("miff-server", ""); location.reload(); } }, "changer")) : null,
     DEMO ? h("div", { class: "hint" }, "Démonstration : identifiant ", h("b", {}, "ambdoulhafour"), " (ou youssra, ibrahim, ines), mot de passe ", h("b", {}, "demo1234"), ".")
       : null,
     h("a", { class: "btn ghost", href: "#/rejoindre", style: "margin-top:14px" }, "J'ai un code famille"));
@@ -2100,7 +2100,7 @@ export async function viewStorage() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797127607")).default;
+  const qrcode = (await import("./qrcode.js?v=1797157165")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -2288,7 +2288,7 @@ async function joinRequestCards() {
 
 export function viewConnect() {
   const err = h("div");
-  const url = h("input", { class: "field", id: "srv", type: "url", inputmode: "url", autocapitalize: "none", placeholder: "ex. https://famille-said.fr", value: window.MEMODOC_SERVER || "https://" });
+  const url = h("input", { class: "field", id: "srv", type: "url", inputmode: "url", autocapitalize: "none", placeholder: "ex. https://famille-said.fr", value: window.MEMODOC_SERVER || DEFAULT_SERVER });
   return h("form", { class: "login", onsubmit: async (e) => {
     e.preventDefault(); err.replaceChildren();
     let v = url.value.trim().replace(/\/+$/, "");
@@ -2303,7 +2303,7 @@ export function viewConnect() {
     h("img", { class: "logo", src: "icons/icon-192.png", alt: "" }),
     h("h1", {}, "Bienvenue sur MemoDoc"),
     h("p", { class: "tagline" }, "Les papiers de la famille, rangés."),
-    h("p", {}, "Tapez l'adresse du MemoDoc de votre famille. Le chef de famille vous l'a envoyée avec votre invitation."),
+    h("p", {}, "Adresse du MemoDoc de votre famille. Pour le MemoDoc en ligne, laissez-la telle quelle et touchez Continuer."),
     h("label", { class: "lbl", for: "srv" }, "Adresse"), url,
     err, h("button", { class: "btn", type: "submit" }, "Continuer"),
     h("div", { class: "hint", style: "margin-top:18px" }, h("b", {}, "Pas encore de MemoDoc ? "), "Découvrez l'appli avec une famille d'exemple, sans rien installer."),

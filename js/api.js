@@ -6,8 +6,11 @@ export class ApiError extends Error {
 export const DEMO = !!window.MIFF_DEMO;
 // Applis Apple/Android : l'appli est dans le téléphone, le serveur MemoDoc est ailleurs (NAS, PC, cloud).
 export const NATIVE = !DEMO && !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+export const DEFAULT_SERVER = "https://memodoc-production.up.railway.app";
 export const server = {
-  get url() { return NATIVE ? (localStorage.getItem("miff-server") || "") : ""; },
+  // Par défaut, l'appli parle au MemoDoc en ligne : plus besoin de taper une adresse.
+  // (« changer » dans l'écran de connexion permet encore d'en choisir une autre, ex. un MemoDoc à la maison.)
+  get url() { if (!NATIVE) return ""; const v = localStorage.getItem("miff-server"); return v === null ? DEFAULT_SERVER : v; },
   set url(v) { localStorage.setItem("miff-server", v.replace(/\/+$/, "")); },
   get token() { return localStorage.getItem("miff-token") || ""; },
   set token(v) { if (v) localStorage.setItem("miff-token", v); else localStorage.removeItem("miff-token"); window.dispatchEvent(new Event("miff-token")); },
@@ -20,7 +23,7 @@ export function media(url) {
 let demoBackend = null;
 
 async function callDemo(method, url, body) {
-  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1797127607");
+  if (!demoBackend) demoBackend = await import("./demo/backend.js?v=1797157165");
   try { return await demoBackend.handle(method, url, body); }
   catch (e) {
     if (e.status === 401 && !url.startsWith("/api/login") && !url.startsWith("/api/me")) location.hash = "#/connexion";
