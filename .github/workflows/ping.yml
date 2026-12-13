@@ -9,3 +9,16 @@ jobs:
             curl -s -o /tmp/out -w "$u -> %{http_code} en %{time_total}s\n" -m 30 https://memodoc-production.up.railway.app$u || echo "$u -> échec"
             head -c 300 /tmp/out; echo
           done
+      - name: Vérification des adresses e-mail (DNS)
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          for d in ("gmail.com", "icloud.com", "hotmail.com", "domaine-qui-nexiste-pas-xyz123.com"):
+              res = None
+              for kind in ("MX", "A"):
+                  j = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://cloudflare-dns.com/dns-query?name={d}&type={kind}", headers={"Accept": "application/dns-json"}), timeout=5).read())
+                  if j.get("Status") == 3: res = False; break
+                  if any(a.get("type") in (15, 1) for a in j.get("Answer", [])): res = True; break
+                  res = False
+              print("DNS", d, res)
+          PY
