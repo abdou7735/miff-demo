@@ -101,7 +101,7 @@ async function route() {
     h("div", { class: "topr" },
       hash === "#/profil" ? h("a", { class: "bell gearbtn", href: "#/reglages", "aria-label": "Réglages", title: "Réglages" }, icon("gear"), h("span", {}, "Réglages")) : null,
       h("a", { class: "bell", href: "#/notifications", "aria-label": "Notifications" }, icon("bell"), h("i", { class: "dot", "data-badge": "notifs", hidden: true })),
-      hash === "#/profil" ? null : h("a", { class: "me", href: "#/profil", "aria-label": "Mon profil" }, me.member.first_name, me.member.photo ? h("span", { class: "av self pic", style: `background-image:url("${media(me.member.photo)}")` }) : h("span", { class: "av self" }, initials(me.member)))));
+      hash === "#/profil" ? null : h("a", { class: "me", href: "#/profil", "aria-label": "Mon profil" }, h("span", { class: "mename" }, me.member.first_name), me.member.photo ? h("span", { class: "av self pic", style: `background-image:url("${media(me.member.photo)}")` }) : h("span", { class: "av self" }, initials(me.member)))));
   const contactBar = me.needs_contact && hash !== "#/contact" ? [h("a", { class: "demobar warnbar", href: "#/contact", style: "display:block;text-decoration:none" }, "📧 Ajoutez votre adresse e-mail ou votre numéro de téléphone : touchez ici.")] : [];
   const temp = me.must_change ? [h("a", { class: "demobar", href: "#/reglages", style: "display:block;text-decoration:none" }, "🔑 Vous utilisez un mot de passe provisoire : touchez ici, puis « Changer mon mot de passe ».")] : [];
   app.replaceChildren(header, ...(window.MIFF_DEMO ? [h("div", { class: "demobar" }, "Démo : oncles, cousins et documents inventés. Données gardées sur cet appareil.")] : []), ...temp, ...contactBar, main, tabs(tab));
@@ -110,13 +110,13 @@ async function route() {
     clearTimeout(spin);
     if (id !== renderId) return;
     const nodes = [content].flat(Infinity).filter(Boolean);
-    const y = window.scrollY;
+    const y = main.scrollTop || window.scrollY;
     // Conseil « fais glisser l'entrée » : une page nouvelle arrive en douceur ; une page déjà vue (onglets
     // touchés souvent) s'affiche sans animation (« moins d'animation pour ce qu'on utilise souvent »).
     if (!cached) main.classList.add("enter");
     main.replaceChildren(...nodes);
     viewCache.set(hash, nodes);
-    if (cached) { window.scrollTo(0, y); document.body.classList.toggle("inchat", hash.startsWith("#/chat/")); V.refreshBadges(); return; }
+    if (cached) { main.scrollTop = y; window.scrollTo(0, y); document.body.classList.toggle("inchat", hash.startsWith("#/chat/")); V.refreshBadges(); return; }
   } catch (e) {
     clearTimeout(spin);
     if (id !== renderId) return;

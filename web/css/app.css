@@ -638,3 +638,16 @@ html.kb,html.kb body{overflow:hidden;height:100%}
 .chatback{display:grid;place-items:center;width:40px;height:40px;flex:none;color:var(--green);border-radius:50%}
 .chatback svg{width:24px;height:24px}
 @media (min-width:960px){.chatback{display:none}}
+
+/* Téléphone : l'en-tête et les onglets ne bougent jamais. Seul le contenu de la page défile, entre les deux,
+   et la page entière ne « rebondit » plus (fini le grand vide quand on tire vers le bas). */
+@media (max-width:959px){
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+  .app{position:fixed;inset:0;margin:0 auto;min-height:0;height:100%}
+  .app>.top{position:relative;flex:none}
+  .app>.demobar{flex:none}
+  .app>main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+    padding-bottom:calc(var(--tabsH,84px) + 24px)}
+  .top .me .mename{display:none}
+  .top h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
