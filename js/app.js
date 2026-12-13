@@ -1,10 +1,10 @@
 // MemoDoc : démarrage et navigation.
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797173348";
-import { errBox, h, icon, initials, toast } from "./ui.js?v=1797173348";
-import * as V from "./views.js?v=1797173348";
-import { lockAtStart } from "./lock.js?v=1797173348";
-import { checkShared } from "./share.js?v=1797173348";
-import { startPush } from "./push.js?v=1797173348";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797173467";
+import { errBox, h, icon, initials, toast } from "./ui.js?v=1797173467";
+import * as V from "./views.js?v=1797173467";
+import { lockAtStart } from "./lock.js?v=1797173467";
+import { checkShared } from "./share.js?v=1797173467";
+import { startPush } from "./push.js?v=1797173467";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
   if (st !== "denied") return;

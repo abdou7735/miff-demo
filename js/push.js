@@ -1,7 +1,7 @@
 // Notifications sur le téléphone (écran verrouillé) : seulement dans l'appli iPhone.
 // L'appli demande la permission une fois, puis donne au serveur l'adresse de ce téléphone chez Apple.
 // Toucher une notification ouvre la bonne page (message, document, réglages…).
-import { api, NATIVE } from "./api.js?v=1797173348";
+import { api, NATIVE } from "./api.js?v=1797173467";
 
 const cap = window.Capacitor;
 let plugin = null, started = false;
@@ -25,7 +25,11 @@ export async function startPush({ ask = true } = {}) {
   if (!started) {
     started = true;
     p.addListener("registration", (t) => { localStorage.setItem("miff-push-token", t.value); api.post("/api/push/register", { token: t.value, platform: "ios" }).catch(() => {}); });
-    p.addListener("registrationError", (e) => localStorage.setItem("miff-push-last", String(e?.error || e?.message || e)));
+    p.addListener("registrationError", (e) => {
+      const msg = String(e?.error || e?.message || JSON.stringify(e));
+      localStorage.setItem("miff-push-last", msg);
+      api.post("/api/push/client-log", { state: "registration-error", error: msg }).catch(() => {});
+    });
     p.addListener("pushNotificationActionPerformed", (a) => {
       const link = a?.notification?.data?.link;
       if (link && link.startsWith("#/")) location.hash = link;
@@ -33,7 +37,9 @@ export async function startPush({ ask = true } = {}) {
   }
   let st = await pushState();
   if (st.startsWith("prompt") && ask) { try { st = (await p.requestPermissions()).receive; } catch { /* refusé */ } }
-  if (st === "granted") { try { await p.register(); } catch (e) { localStorage.setItem("miff-push-last", String(e?.message || e)); } }
+  let err = "";
+  if (st === "granted") { try { await p.register(); } catch (e) { err = String(e?.message || e); localStorage.setItem("miff-push-last", err); } }
+  api.post("/api/push/client-log", { state: String(st), error: err }).catch(() => {});
   return st;
 }
 
