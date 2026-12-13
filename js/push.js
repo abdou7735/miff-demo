@@ -1,7 +1,7 @@
 // Notifications sur le téléphone (écran verrouillé) : seulement dans l'appli iPhone.
 // L'appli demande la permission une fois, puis donne au serveur l'adresse de ce téléphone chez Apple.
 // Toucher une notification ouvre la bonne page (message, document, réglages…).
-import { api, NATIVE } from "./api.js?v=1797178538";
+import { api, NATIVE } from "./api.js?v=1797178892";
 
 const cap = window.Capacitor;
 let plugin = null, started = false;
