@@ -1,5 +1,5 @@
 // Outils d'affichage communs.
-import { api, DEMO, media } from "./api.js?v=1797163123";
+import { api, DEMO, media } from "./api.js?v=1797163448";
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === "svg" || attrs._svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -118,7 +118,25 @@ export function sheet(...content) {
     setTimeout(() => wrap.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
   };
   const x = h("button", { class: "sheetx", type: "button", "aria-label": "Fermer", onclick: () => close() }, "✕");
-  const wrap = h("div", { class: "sheet", onclick: (e) => { if (e.target === wrap) close(); } }, h("div", { role: "dialog" }, x, ...content));
+  const panel = h("div", { role: "dialog" }, x, ...content);
+  const wrap = h("div", { class: "sheet", onclick: (e) => { if (e.target === wrap) close(); } }, panel);
+  // Glisser la fenêtre vers le bas pour la fermer (quand elle est tout en haut de son contenu).
+  let y0 = null, dy = 0;
+  panel.addEventListener("touchstart", (e) => { y0 = panel.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  panel.addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 0) { panel.style.transition = "none"; panel.style.transform = `translateY(${dy}px)`; } else { y0 = null; panel.style.transform = ""; }
+  }, { passive: true });
+  panel.addEventListener("touchend", () => {
+    if (y0 === null) return;
+    panel.style.transition = "transform .2s"; panel.style.transform = "";
+    if (dy > 110) { panel.style.transform = "translateY(100%)"; close(); }
+    y0 = null;
+  });
+  // Changer de page ferme la fenêtre.
+  const onHash = () => { close(); window.removeEventListener("hashchange", onHash); };
+  window.addEventListener("hashchange", onHash);
   document.body.append(wrap);
   return close;
 }
