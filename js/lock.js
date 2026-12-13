@@ -1,7 +1,7 @@
 // Verrou de MemoDoc : Face ID (ou empreinte, ou code du téléphone) et/ou un code PIN propre à MemoDoc.
 // Demandé à l'ouverture, et au retour dans l'appli après plus de 15 secondes ailleurs.
 // Face ID : seulement dans les applis iPhone et Android. Code PIN : partout (appli et site), propre à cet appareil.
-import { report } from "./diag.js?v=1797178892";
+import { report } from "./diag.js?v=1797179079";
 
 const cap = window.Capacitor;
 const IN_APP = !!(cap && cap.isNativePlatform && cap.isNativePlatform());

@@ -1,11 +1,11 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797178892";
-import { openScanner } from "./scanner.js?v=1797178892";
-import { lockEnabled, lockInfo, lockSupported, pinEnabled, setLockEnabled, setPin, testLock } from "./lock.js?v=1797178892";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797178892";
-import { drawTree, familyView } from "./tree.js?v=1797178892";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797178892";
-import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797178892";
+import { api } from "./api.js?v=1797179079";
+import { openScanner } from "./scanner.js?v=1797179079";
+import { lockEnabled, lockInfo, lockSupported, pinEnabled, setLockEnabled, setPin, testLock } from "./lock.js?v=1797179079";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797179079";
+import { drawTree, familyView } from "./tree.js?v=1797179079";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797179079";
+import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797179079";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -2518,6 +2518,7 @@ export async function viewStorage() {
   const label = { local: "Sur la machine de MemoDoc (NAS ou PC)", supabase: "Supabase", s3: "Cloud S3", webdav: "WebDAV" }[info.kind];
   return [
     h("p", { class: "muted", style: "margin-top:0" }, "Choisissez où MemoDoc range les documents, les photos et les sauvegardes. Vous pouvez changer quand vous voulez : MemoDoc copie tout dans le nouvel espace."),
+    h("a", { class: "card autolink nascta", href: "#/nas" }, h("span", { class: "ic" }, "🗄️"), h("span", {}, h("b", {}, "J'ai un nouveau NAS"), h("small", {}, "Le brancher et y transférer tout, en 4 étapes guidées."))),
     h("div", { class: "card" }, h("div", { class: "set" }, h("span", {}, "Espace actuel"), h("b", {}, label)),
       h("div", { class: "set" }, h("span", {}, "Documents"), h("span", {}, `${info.documents} · ${info.size_mb} Mo`)),
       h("div", { class: "set" }, h("span", {}, "Dernière sauvegarde de la base"), h("span", {}, info.last_backup ? `${frDate(info.last_backup.slice(0, 10))} à ${info.last_backup.slice(11, 16)}` : "jamais")),
@@ -2543,13 +2544,126 @@ export async function viewStorage() {
   ];
 }
 
+// ================================================================ Nouveau NAS : assistant en 4 étapes
+const NAS_GUIDE = {
+  synology: { name: "Synology", ph: "ex. famille-said (ou famille-said.synology.me)", steps: [
+    ["Ouvrir le NAS", "Sur un ordinateur de la maison, ouvrez l'écran du NAS (DSM) dans le navigateur, avec le compte administrateur."],
+    ["Activer WebDAV", "Centre de paquets › cherchez « WebDAV Server » › Installer. Ouvrez-le et cochez « Activer HTTPS » (port 5006)."],
+    ["Créer le dossier", "Panneau de configuration › Dossier partagé › Créer › nommez-le « MemoDoc »."],
+    ["Créer le compte MemoDoc", "Panneau de configuration › Utilisateur et groupe › Créer › nom « memodoc » + un mot de passe. Donnez-lui « Lecture/Écriture » sur le dossier MemoDoc."],
+    ["Rendre le NAS joignable", "Panneau de configuration › Accès externe › DDNS › Ajouter › fournisseur « Synology », choisissez un nom (ex. famille-said) et cochez « Obtenir un certificat Let's Encrypt »."],
+    ["Ouvrir la porte de la box", "Accès externe › Configuration du routeur › ajoutez « WebDAV Server (HTTPS) » : le NAS le fait tout seul si votre box le permet. Sinon, dans la box, ouvrez le port 5006 vers le NAS."]] },
+  qnap: { name: "QNAP", ph: "ex. famille-said (ou famille-said.myqnapcloud.com)", steps: [
+    ["Ouvrir le NAS", "Sur un ordinateur de la maison, ouvrez l'écran du NAS (QTS) avec le compte administrateur."],
+    ["Activer WebDAV", "Panneau de configuration › Services réseau et fichiers › Win/Mac/NFS/WebDAV › onglet WebDAV › Activer. Notez le port affiché."],
+    ["Créer le dossier", "Panneau de configuration › Dossiers partagés › Créer › nommez-le « MemoDoc »."],
+    ["Créer le compte MemoDoc", "Panneau de configuration › Utilisateurs › Créer › nom « memodoc » + un mot de passe, avec « Lecture/Écriture » sur MemoDoc (et le droit WebDAV)."],
+    ["Rendre le NAS joignable", "Ouvrez myQNAPcloud › choisissez un nom (ex. famille-said.myqnapcloud.com) › « Configuration automatique du routeur » pour ouvrir le port WebDAV."]] },
+  nextcloud: { name: "Nextcloud", ph: "ex. cloud.famille-said.fr", steps: [
+    ["Créer le dossier", "Dans Nextcloud, créez un dossier « MemoDoc »."],
+    ["Mot de passe d'application", "Paramètres personnels › Sécurité › « Créer un nouveau mot de passe d'application ». Utilisez-le ci-dessous à la place de votre mot de passe."]] },
+  other: { name: "Autre NAS", ph: "ex. monnas.mondomaine.fr (avec :port si besoin)", steps: [
+    ["Activer WebDAV", "Dans les réglages du NAS, activez le service « WebDAV » (de préférence en HTTPS). Notez le port."],
+    ["Créer le dossier et le compte", "Créez un dossier « MemoDoc » et un compte « memodoc » qui peut y lire et écrire."],
+    ["Rendre le NAS joignable", "Activez l'accès à distance du NAS (nom d'adresse fourni par la marque, ou « DDNS ») et ouvrez le port WebDAV sur la box."]] },
+};
+
+export async function viewNas() {
+  if (!state.me.is_admin) return h("p", {}, "Réservé au chef de famille.");
+  const wrap = h("div", { class: "nas" });
+  let brand = "synology", found = null;
+  const steps = ["Marque", "Préparer", "Relier", "Transférer"];
+  const bar = (i) => h("ol", { class: "nassteps" }, steps.map((t, k) => h("li", { class: k < i ? "done" : k === i ? "on" : "" }, h("span", {}, k < i ? "✓" : String(k + 1)), t)));
+  const go = (fn) => { wrap.classList.remove("in"); void wrap.offsetWidth; wrap.classList.add("in"); fn(); document.querySelector(".app>main")?.scrollTo({ top: 0 }); };
+
+  const s1 = () => go(() => wrap.replaceChildren(bar(0),
+    h("h2", {}, "Quel NAS avez-vous ?"),
+    h("p", { class: "muted" }, "MemoDoc va y ranger tous les documents, les photos et une sauvegarde de la base, et les y garder à jour."),
+    h("div", { class: "nasbrands" }, Object.entries(NAS_GUIDE).map(([k, g]) => h("button", { class: `nasbrand ${k === brand ? "on" : ""}`, type: "button", onclick: () => { brand = k; s2(); } },
+      h("b", {}, g.name), h("small", {}, k === "synology" ? "DS220+, DS923+…" : k === "qnap" ? "TS-264, TS-464…" : k === "nextcloud" ? "Votre cloud privé" : "WD, Asustor, TerraMaster…"))))));
+
+  const s2 = () => {
+    const g = NAS_GUIDE[brand];
+    const checks = g.steps.map(() => h("input", { type: "checkbox" }));
+    const next = h("button", { class: "btn", onclick: () => s3() }, "C'est fait, continuer");
+    go(() => wrap.replaceChildren(bar(1),
+      h("h2", {}, `Préparer le NAS ${g.name} (5 minutes)`),
+      h("p", { class: "muted" }, "À faire une seule fois. Cochez au fur et à mesure."),
+      h("div", { class: "card nasguide" }, g.steps.map(([t, d], i) => h("label", { class: "nasitem" }, checks[i], h("span", { class: "n" }, String(i + 1)), h("span", {}, h("b", {}, t), h("small", {}, d))))),
+      h("p", { class: "small muted" }, "Bloqué ? Un proche à l'aise avec l'informatique peut le faire en quelques minutes avec cette liste."),
+      next, h("button", { class: "btn ghost", onclick: () => s1() }, "Retour")));
+  };
+
+  const s3 = () => {
+    const g = NAS_GUIDE[brand];
+    const addr = h("input", { class: "field", placeholder: g.ph, autocapitalize: "none", autocomplete: "off", inputmode: "url" });
+    const user = h("input", { class: "field", value: "memodoc", autocapitalize: "none", autocomplete: "off" });
+    const pass = h("input", { class: "field", type: "password", autocomplete: "new-password", placeholder: brand === "nextcloud" ? "Mot de passe d'application" : "" });
+    const folder = h("input", { class: "field", value: "MemoDoc", autocomplete: "off" });
+    const err = h("div");
+    const btn = h("button", { class: "btn", onclick: async () => {
+      err.replaceChildren(); btn.classList.add("busy"); btn.disabled = true;
+      try {
+        found = await api.post("/api/storage/detect", { brand, address: addr.value, username: user.value, password: pass.value, folder: folder.value });
+        s4();
+      } catch (x) { err.replaceChildren(errBox(x)); }
+      btn.classList.remove("busy"); btn.disabled = false;
+    } }, "Relier mon NAS");
+    go(() => wrap.replaceChildren(bar(2),
+      h("h2", {}, "Relier MemoDoc à votre NAS"),
+      h("p", { class: "muted" }, "MemoDoc trouve tout seul le bon réglage : tapez juste l'adresse et le compte créé à l'étape précédente."),
+      h("label", { class: "lbl" }, "Adresse du NAS"), addr,
+      h("label", { class: "lbl" }, "Identifiant"), user,
+      h("label", { class: "lbl" }, "Mot de passe"), pass,
+      h("details", { class: "nasmore" }, h("summary", {}, "Autre dossier que « MemoDoc »"), h("label", { class: "lbl" }, "Dossier sur le NAS"), folder),
+      err, btn, h("button", { class: "btn ghost", onclick: () => s2() }, "Retour")));
+    setTimeout(() => addr.focus(), 300);
+  };
+
+  const s4 = () => {
+    const info = h("div", { class: "card nasok" }, h("div", { class: "big" }, "✓"), h("b", {}, "NAS trouvé et prêt"), h("small", { class: "muted" }, found.cfg.url));
+    const prog = h("div", { class: "nasprog", hidden: true }, h("div", { class: "track" }, h("i", {})), h("small", {}, ""));
+    const err = h("div");
+    const btn = h("button", { class: "btn", onclick: async () => {
+      err.replaceChildren(); btn.disabled = true; btn.classList.add("busy");
+      try {
+        await api.put("/api/storage", { kind: "webdav", cfg: found.cfg, copy: true });
+        prog.hidden = false; btn.hidden = true;
+        const poll = async () => {
+          if (!wrap.isConnected) return;
+          const st = await api.get("/api/storage").catch(() => null);
+          const m = st?.move || {};
+          const pc = m.total ? Math.round((m.done / m.total) * 100) : 100;
+          prog.querySelector("i").style.width = pc + "%";
+          prog.querySelector("small").textContent = m.total ? `${m.done} / ${m.total} fichiers (${pc} %)` : "Préparation…";
+          if (m.error) { err.replaceChildren(errBox(m.error)); btn.hidden = false; btn.disabled = false; btn.classList.remove("busy"); btn.textContent = "Réessayer"; return; }
+          if (m.running) { setTimeout(poll, 1500); return; }
+          done(st);
+        };
+        poll();
+      } catch (x) { err.replaceChildren(errBox(x)); btn.disabled = false; btn.classList.remove("busy"); }
+    } }, "Tout transférer sur le NAS");
+    const done = (st) => go(() => wrap.replaceChildren(bar(4),
+      h("div", { class: "nasdone" }, h("div", { class: "big" }, "🎉"), h("h2", {}, "C'est fait !"),
+        h("p", {}, `Les ${st?.documents ?? ""} documents, les photos et la sauvegarde de la famille sont maintenant sur votre NAS (${NAS_GUIDE[brand].name}). Tout ce que vous ajouterez ira directement dessus.`),
+        h("a", { class: "btn", href: "#/stockage" }, "Voir l'espace de stockage"))));
+    go(() => wrap.replaceChildren(bar(3),
+      h("h2", {}, "Tout transférer"),
+      info,
+      h("p", { class: "muted" }, "MemoDoc copie maintenant les documents, les photos et une sauvegarde de la base sur le NAS. Vous pouvez continuer à utiliser l'appli pendant ce temps. Rien n'est effacé de l'ancien espace."),
+      prog, err, btn));
+  };
+  s1();
+  return wrap;
+}
+
 // ================================================================ Rejoindre la famille, chefs de famille, QR code
 
 // Dans l'appli téléphone, l'adresse à partager est celle du serveur de la famille, pas celle de l'appli.
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797178892")).default;
+  const qrcode = (await import("./qrcode.js?v=1797179079")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
