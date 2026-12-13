@@ -168,3 +168,13 @@ setInterval(() => {
 }, 45000);
 // Verrou (Face ID, empreinte ou code) avant de montrer quoi que ce soit, puis l'appli.
 lockAtStart().finally(() => { route(); setTimeout(checkShared, 500); });
+
+// Clavier ouvert (champ de la discussion) : on cache les onglets et on garde le dernier message visible.
+document.addEventListener("focusin", (e) => {
+  if (!e.target.closest?.(".composer")) return;
+  document.body.classList.add("kb");
+  setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 250);
+});
+document.addEventListener("focusout", (e) => {
+  if (e.target.closest?.(".composer")) setTimeout(() => { if (!document.activeElement?.closest?.(".composer")) document.body.classList.remove("kb"); }, 100);
+});
