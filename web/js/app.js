@@ -170,10 +170,21 @@ setInterval(() => {
 lockAtStart().finally(() => { route(); setTimeout(checkShared, 500); });
 
 // Clavier ouvert (champ de la discussion) : on cache les onglets et on garde le dernier message visible.
+const vv = window.visualViewport;
+function fitViewport() {
+  if (!vv) return;
+  document.documentElement.style.setProperty("--vvh", vv.height + "px");
+  document.documentElement.style.setProperty("--vvtop", vv.offsetTop + "px");
+}
+vv?.addEventListener("resize", fitViewport);
+vv?.addEventListener("scroll", fitViewport);
+const msgsToBottom = () => { const l = document.querySelector("main>.msgs"); if (l) l.scrollTop = l.scrollHeight; };
 document.addEventListener("focusin", (e) => {
   if (!e.target.closest?.(".composer")) return;
+  fitViewport();
   document.body.classList.add("kb");
-  setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 250);
+  msgsToBottom();
+  setTimeout(() => { fitViewport(); msgsToBottom(); }, 300);
 });
 document.addEventListener("focusout", (e) => {
   if (e.target.closest?.(".composer")) setTimeout(() => { if (!document.activeElement?.closest?.(".composer")) document.body.classList.remove("kb"); }, 100);
