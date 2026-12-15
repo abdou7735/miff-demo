@@ -722,3 +722,18 @@ button,.chatback{transition:scale .18s cubic-bezier(.2,.8,.2,1)}
 .nasdone{text-align:center;padding:20px 0}
 .nascta{display:flex;gap:12px;align-items:center;background:var(--greenT);border-color:var(--greenM)}
 .nascta .ic{font-size:28px}.nascta small{display:block;color:var(--quiet)}
+/* Documents et informations : bouton « ⋯ » et appui long */
+.doc.withmore{position:relative;padding-right:52px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.docmore{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:12px;border:0;background:none;color:var(--quiet);font-size:22px;font-weight:700;line-height:1;cursor:pointer}
+.docmore:active{background:var(--surf)}
+.inforow{-webkit-touch-callout:none}
+.holding{transition:transform .45s cubic-bezier(.3,.7,.2,1),background-color .45s!important;transform:scale(.96);background-color:var(--surf)}
+.held{animation:held .3s ease-out}
+@keyframes held{0%{transform:scale(.96)}50%{transform:scale(1.02)}100%{transform:none}}
+.folderhead{display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px}
+.folderhead b{font-size:17px}
+.newfolder{background:var(--greenT);color:var(--greenD);font-weight:700;border-color:var(--greenM)}
+.movelist .movecat{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--quiet);padding:12px 4px 4px}
+.movelist .menuitem.sub{padding-left:18px}
+.movelist .menuitem.on{background:var(--greenT)}
+.infofold{animation:rise .25s var(--ease)}

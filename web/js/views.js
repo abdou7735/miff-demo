@@ -588,23 +588,26 @@ function infoRow(i, p, { showPerson = false } = {}) {
       h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
   };
   let rowEl;
-  return rowEl = h("div", { class: "inforow compact" },
+  rowEl = h("div", { class: "inforow compact" },
     h("div", { class: "infomain" },
       h("b", {}, contact ? `📇 ${i.label}` : i.label), val,
       h("small", { class: "muted" }, where)),
     h("button", { class: "infomore", "aria-label": `Options pour ${i.label}`, onclick: more }, "⋯"));
+  return longPress(rowEl, more);
 }
 
 async function infosPart(p, isMe) {
   const r = await api.get(`/api/members/${p.id}/infos`);
   if (!r.infos.length && !r.can_add) return null;
-  return [
-    h("h2", {}, isMe ? "Mes informations" : `Informations de ${p.first_name}`),
-    r.infos.length ? h("div", { class: "card" }, r.infos.map((i) => infoRow(i, p)))
-      : h("p", { class: "small muted", style: "margin:0" },
+  // Comme dans un dossier : une seule ligne « Informations », qui se déroule quand on la touche.
+  const list = h("div", { class: "infofold", hidden: true },
+    r.infos.length ? h("div", { class: "card", style: "margin-top:8px" }, r.infos.map((i) => infoRow(i, p)))
+      : h("p", { class: "small muted", style: "margin:8px 0 0" },
         "Gardez ici vos numéros importants sans avoir besoin d'un document : TFN, ABN, Medicare, passeport, contacts… Rangez-les dans vos dossiers. Ils restent privés et sont gardés chiffrés."),
-    r.can_add ? h("button", { class: "btn ghost", onclick: () => infoSheet(p, null) }, "＋ Ajouter une information") : null,
-  ];
+    r.can_add ? h("button", { class: "btn ghost", style: "margin-top:8px", onclick: () => infoSheet(p, null) }, "＋ Ajouter une information") : null);
+  const btn = h("button", { class: "card infobtn", onclick: () => { list.hidden = !list.hidden; btn.classList.toggle("open", !list.hidden); } },
+    h("b", {}, "🔢 Informations"), h("span", { class: "muted small" }, r.infos.length ? `${r.infos.length} · ${isMe ? "mes numéros et contacts" : "numéros et contacts"}` : "TFN, ABN, contacts… sans document"), h("em", {}, "›"));
+  return [h("h2", {}, isMe ? "Mes informations" : `Informations de ${p.first_name}`), btn, list];
 }
 
 // Choisir un ou plusieurs dossiers (avec la possibilité d'en créer un). Renvoie { el, ids() }.
@@ -996,8 +999,76 @@ function dateTile(d) {
 function datedRow(d) {
   if (d.locked) return docRow(d);
   const meta = [d.person_name, !d.mine && d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ");
-  return h("a", { class: "doc dated", href: `#/document/${d.id}` }, dateTile(d),
-    h("span", {}, h("b", {}, d.title), meta ? h("span", { class: "m" }, meta) : null, h("br"), visBadge(d), " ", expiryBadge(d)));
+  const row = h("a", { class: "doc dated withmore", href: `#/document/${d.id}` }, dateTile(d),
+    h("span", {}, h("b", {}, d.title), meta ? h("span", { class: "m" }, meta) : null, h("br"), visBadge(d), " ", expiryBadge(d)),
+    h("button", { class: "docmore", type: "button", "aria-label": `Options pour ${d.title}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); docMenu(d); } }, "⋯"));
+  return longPress(row, () => docMenu(d));
+}
+
+// Appui long (avec une petite animation qui « charge ») : ouvre le menu d'un élément. Le simple toucher garde son effet.
+// Le doigt qui se lève après un appui long ne doit pas « toucher » le menu qui vient de s'ouvrir dessous.
+let swallowUntil = 0;
+document.addEventListener("click", (e) => { if (Date.now() < swallowUntil && !e.target.closest?.(".doc,.inforow")) { e.preventDefault(); e.stopPropagation(); } }, true);
+function longPress(el, open) {
+  let t = 0, x0 = 0, y0 = 0, fired = false;
+  const stop = () => { clearTimeout(t); el.classList.remove("holding"); };
+  el.addEventListener("touchstart", (e) => {
+    fired = false; const p = e.touches[0]; x0 = p.clientX; y0 = p.clientY;
+    el.classList.add("holding");
+    t = setTimeout(() => { fired = true; swallowUntil = Date.now() + 600; el.classList.remove("holding"); el.classList.add("held"); setTimeout(() => el.classList.remove("held"), 300); try { navigator.vibrate?.(12); } catch {} open(); }, 450);
+  }, { passive: true });
+  el.addEventListener("touchmove", (e) => { const p = e.touches[0]; if (Math.abs(p.clientX - x0) > 8 || Math.abs(p.clientY - y0) > 8) stop(); }, { passive: true });
+  el.addEventListener("touchend", stop); el.addEventListener("touchcancel", stop);
+  el.addEventListener("click", (e) => { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
+  el.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!fired) open(); });
+  return el;
+}
+
+// Menu d'un document : voir, renommer, modifier, déplacer, privé / famille, supprimer.
+function docMenu(d) {
+  const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+  const fam = d.visibility === "family";
+  const items = [
+    ["👁", "Voir", () => { location.hash = `#/document/${d.id}`; }],
+    d.mine ? ["✏️", "Renommer", () => renameDocSheet(d, reload)] : null,
+    d.mine ? ["📝", "Modifier les infos", () => { location.hash = `#/modifier/${d.id}`; }] : null,
+    d.mine ? ["📁", "Déplacer", () => moveDocSheet(d, reload)] : null,
+    d.mine ? [fam ? "🔒" : "👪", fam ? "Verrouiller (privé)" : "Partager avec toute la famille", async () => {
+      try { await api.patch(`/api/documents/${d.id}`, { visibility: fam ? "private" : "family", targets: [] }); toast(fam ? "Document verrouillé : vous seul le voyez" : "Partagé avec toute la famille"); reload(); } catch (x) { toast(x.message); }
+    }] : null,
+    d.mine ? ["🗑", "Supprimer", async () => {
+      if (!(await ask(`Supprimer « ${d.title} » ? Ça ne peut pas être annulé.`, "Supprimer"))) return;
+      try { await api.del(`/api/documents/${d.id}`); toast("Document supprimé"); reload(); } catch (x) { toast(x.message); }
+    }, true] : null,
+  ].filter(Boolean);
+  const close = sheet(h("h2", {}, d.title), h("p", { class: "small muted", style: "margin-top:0" }, [d.folder_name, d.person_name].filter(Boolean).join(" · ")),
+    d.mine ? null : h("p", { class: "small muted" }, `Ajouté par ${d.owner_name || "quelqu'un d'autre"} : seule cette personne peut le renommer, le déplacer ou le supprimer.`),
+    h("div", { class: "menulist" }, items.map(([ic, label, fn, danger]) =>
+      h("button", { class: `menuitem ${danger ? "danger" : ""}`, onclick: () => { close(); fn(); } }, h("span", { class: "mi" }, ic), label))),
+    h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
+}
+function renameDocSheet(d, done) {
+  const f = h("input", { class: "field", value: d.title, maxlength: 150 });
+  const close = sheet(h("h2", {}, "Renommer"), f,
+    h("button", { class: "btn", style: "margin-top:12px", onclick: async () => {
+      const v = f.value.trim(); if (!v) return;
+      try { await api.patch(`/api/documents/${d.id}`, { title: v }); close(); toast("Renommé"); done(); } catch (x) { toast(x.message); }
+    } }, "Enregistrer"));
+  setTimeout(() => { f.focus(); f.select(); }, 250);
+}
+async function moveDocSheet(d, done) {
+  const tops = (await api.get("/api/folders")).folders;
+  const pick = async (fid, name) => {
+    try { await api.patch(`/api/documents/${d.id}`, { folder_id: fid }); close(); toast(`Déplacé dans « ${name} »`); done(); } catch (x) { toast(x.message); }
+  };
+  const close = sheet(h("h2", {}, "Déplacer vers…"),
+    h("div", { class: "menulist movelist" }, tops.flatMap((t) => {
+      const lone = t.children.length === 1 && t.children[0].name === t.name;
+      if (lone) return [h("button", { class: `menuitem ${t.children[0].id === d.folder_id ? "on" : ""}`, onclick: () => pick(t.children[0].id, t.name) }, h("span", { class: "mi" }, "📁"), t.name)];
+      return [h("div", { class: "movecat" }, t.name), ...t.children.map((c) => h("button", { class: `menuitem sub ${c.id === d.folder_id ? "on" : ""}`, onclick: () => pick(c.id, c.name) }, h("span", { class: "mi" }, "📂"), c.name))];
+    })),
+    h("button", { class: "btn sec", onclick: async () => { close(); const r = await folderSheet(tops); if (r) { await api.patch(`/api/documents/${d.id}`, { folder_id: r.id }).catch((x) => toast(x.message)); toast(`Déplacé dans « ${r.name} »`); done(); } } }, "＋ Nouveau dossier"),
+    h("button", { class: "btn ghost", onclick: () => close() }, "Annuler"));
 }
 
 function docRow(d) {
@@ -1009,9 +1080,11 @@ function docRow(d) {
         h("span", { class: "badge b-private" }, "🔒 ", st)));
   }
   const meta = [d.person_name, docDate(d.year), !d.mine && d.owner_name ? `ajouté par ${d.owner_name}` : ""].filter(Boolean).join(" · ");
-  return h("a", { class: "doc", href: `#/document/${d.id}` },
+  const row = h("a", { class: "doc withmore", href: `#/document/${d.id}` },
     h("span", { class: "ic" }, "PDF"),
-    h("span", {}, h("b", {}, d.title), h("span", { class: "m" }, [d.folder_name, meta].filter(Boolean).join(" · ")), h("br"), visBadge(d), " ", expiryBadge(d)));
+    h("span", {}, h("b", {}, d.title), h("span", { class: "m" }, [d.folder_name, meta].filter(Boolean).join(" · ")), h("br"), visBadge(d), " ", expiryBadge(d)),
+    h("button", { class: "docmore", type: "button", "aria-label": `Options pour ${d.title}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); docMenu(d); } }, "⋯"));
+  return longPress(row, () => docMenu(d));
 }
 
 // Créer un dossier (dans une catégorie, ou une nouvelle catégorie). Renvoie le dossier créé, ou null.
@@ -1059,9 +1132,9 @@ export async function viewDocuments() {
     setPh();
     if (sb.input.value.trim()) sb.input.dispatchEvent(new Event("input"));
     if (state.docTab === "dossiers") {
-      box.replaceChildren(h("div", { class: "card" }, data.folders.map((f, i) =>
+      box.replaceChildren(h("div", { class: "folderhead" }, h("b", {}, "Dossiers"), h("button", { class: "chip newfolder", onclick: async () => { const r = await folderSheet(data.folders); if (r) location.hash = `#/dossier/${r.id}`; } }, "＋ Nouveau dossier")),
+        h("div", { class: "card" }, data.folders.map((f, i) =>
         h("a", { class: "frow", href: `#/dossier/${f.id}` }, folderIcon(i), h("span", {}, h("b", {}, f.name), h("small", {}, [f.infos ? `🔢 ${f.infos} information${f.infos > 1 ? "s" : ""}` : "", f.children.filter((c) => c.name !== f.name).map((c) => c.name).join(", ")].filter(Boolean).join(" · "))), h("em", {}, f.count)))),
-        h("button", { class: "btn sec", style: "margin-top:10px", onclick: async () => { const r = await folderSheet(data.folders); if (r) location.hash = `#/dossier/${r.id}`; } }, "＋ Nouveau dossier"),
         h("div", { class: "hint" }, "Les documents sont rangés automatiquement. Vous ne voyez que ceux qui vous sont partagés. Choisissez une génération pour ne voir que ses documents."));
     } else {
       const docs = await api.get(`/api/documents?scope=${state.docTab}&${gq}`);
@@ -1130,7 +1203,7 @@ export async function viewFolder(id, scope = "") {
     h("h2", { class: "foldertitle" }, (sub || top).name, h("small", {}, ` ${docs.filter((d) => !d.locked).length} document${docs.filter((d) => !d.locked).length > 1 ? "s" : ""}`)),
     infoBtn, infoList,
     !sub && !lone ? h("div", { class: "card" }, top.children.map((c, i) => h("a", { class: "frow", href: `#/dossier/${c.id}` }, folderIcon(i + 2), h("span", {}, h("b", {}, c.name)), h("em", {}, c.count)))) : null,
-    !sub ? h("button", { class: "btn sec", onclick: async () => { const r = await folderSheet(data.folders, top.id); if (r) location.hash = `#/dossier/${r.id}`; } }, `＋ Nouveau dossier dans ${top.name}`) : null,
+    h("button", { class: "btn sec", onclick: async () => { const r = await folderSheet(data.folders, top.id); if (r) location.hash = `#/dossier/${r.id}`; } }, `＋ Nouveau dossier dans ${top.name}`),
     sub && sub.can_edit ? h("div", { class: "row", style: "gap:8px;margin:4px 0 10px" },
       h("button", { class: "chip", onclick: async () => {
         const v = prompt("Nouveau nom du dossier", sub.name); if (!v || v.trim() === sub.name) return;
