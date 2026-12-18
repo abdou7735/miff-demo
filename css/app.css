@@ -737,3 +737,10 @@ button,.chatback{transition:scale .18s cubic-bezier(.2,.8,.2,1)}
 .movelist .menuitem.sub{padding-left:18px}
 .movelist .menuitem.on{background:var(--greenT)}
 .infofold{animation:rise .25s var(--ease)}
+/* Partager un document dans MemoDoc */
+.sharelist{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow-y:auto}
+.sharerow{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg);text-align:left;font:inherit;color:inherit;cursor:pointer}
+.sharerow .n{flex:1;display:flex;flex-direction:column}.sharerow .n small{color:var(--quiet);font-size:12.5px}
+.sharerow .st{font-weight:700;color:var(--green);font-size:14px}
+.sharerow.done{background:var(--greenT);border-color:var(--greenM)}
+.sharerow.busy .st{opacity:.5}
