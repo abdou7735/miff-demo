@@ -1,5 +1,5 @@
 // Signale au serveur les erreurs et les blocages vus sur le téléphone (jamais le contenu des messages ni des documents).
-import { api } from "./api.js?v=1797559793";
+import { api } from "./api.js?v=1797561685";
 let sent = 0;
 const where = () => (location.hash || "#/").replace(/[\w-]+:[\d-]+/g, "x").slice(0, 60);
 const ua = () => (navigator.userAgent.match(/(iPhone|iPad|Android)[^;)]*/)?.[0] || navigator.platform || "").slice(0, 80);

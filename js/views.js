@@ -1,11 +1,11 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797559793";
-import { openScanner } from "./scanner.js?v=1797559793";
-import { lockEnabled, lockInfo, lockSupported, pinEnabled, setLockEnabled, setPin, testLock } from "./lock.js?v=1797559793";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797559793";
-import { drawTree, familyView } from "./tree.js?v=1797559793";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797559793";
-import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797559793";
+import { api } from "./api.js?v=1797561685";
+import { openScanner } from "./scanner.js?v=1797561685";
+import { lockEnabled, lockInfo, lockSupported, pinEnabled, setLockEnabled, setPin, testLock } from "./lock.js?v=1797561685";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797561685";
+import { drawTree, familyView } from "./tree.js?v=1797561685";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797561685";
+import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797561685";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -524,6 +524,7 @@ export async function viewPerson(id) {
     tile("🌳", "Arbre", () => { state.tree = { focus: (p.spouses.length || p.children.length) ? p.id : null, center: p.id }; location.hash = "#/arbre"; }),
     !isMe && p.has_account ? tile("💬", "Écrire", () => { location.hash = `#/chat/${dmKey(state.me.member.id, p.id)}`; }) : null,
     tile("➕", "Ajouter", () => addMemberSheet(p.id)),
+    isMe ? tile("🐷", "Épargne", () => { location.hash = "#/epargne"; }) : null,
     p.can_edit ? tile("✏️", "Modifier", () => menu(isMe ? "Ma fiche" : `La fiche de ${p.first_name}`, [
       ["✏️", "Modifier les informations", () => editPerson(p)],
       ["📷", "Changer la photo", () => photoSheet(p)],
@@ -1940,7 +1941,7 @@ export async function viewNotifications() {
         inDays === 0 ? wishButton(m, "Souhaiter") : null)))] : null,
     h("h2", {}, "Notifications"),
     data.notifications.length ? h("div", { class: "card" }, data.notifications.map((n) => h("a", { class: `notif ${n.read ? "" : "new"}`, href: n.link || "#/arbre" },
-      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲", shared: "📄", upload: "📥" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
+      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲", shared: "📄", upload: "📥", saving: "🐷" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
       : h("div", { class: "empty" }, "Rien de nouveau pour le moment."),
     data.my_requests.length ? [h("h2", {}, "Mes demandes"), h("div", { class: "card" }, data.my_requests.map((r) => h("a", { class: "notif", href: `#/document/${r.doc_id}` },
       h("span", { class: "nic" }, r.status === "accepted" ? "✅" : r.status === "refused" ? "⛔" : "⏳"),
@@ -2787,7 +2788,7 @@ export async function viewNas() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797559793")).default;
+  const qrcode = (await import("./qrcode.js?v=1797561685")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
