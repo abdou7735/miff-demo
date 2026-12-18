@@ -802,3 +802,6 @@ button,.chatback{transition:scale .18s cubic-bezier(.2,.8,.2,1)}
 .svrib b{font-size:14px;word-break:break-all}
 .svrib .chip{min-height:34px;padding:6px 12px}
 .svok{color:var(--green);font-weight:700}
+.svimp details{margin-top:6px}
+.svimp summary{cursor:pointer;color:var(--green);font-weight:600}
+.svimp ol{padding-left:20px;margin:6px 0}
