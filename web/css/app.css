@@ -814,3 +814,18 @@ button,.chatback{transition:scale .18s cubic-bezier(.2,.8,.2,1)}
 .svmv.out b{color:var(--red)}
 .svmore{margin:16px 0 8px}
 .svmore summary{cursor:pointer;padding:6px 0}
+.svpillbox{margin:10px 0}
+.svpillbox:empty{display:none}
+.svpillbox.compact{margin:0}
+.svpill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--greenT);color:var(--greenD);font-size:14px;text-decoration:none;border:0;cursor:pointer;max-width:100%}
+.svpill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.svpill b{white-space:nowrap}
+.svpill.add{background:none;border:1px dashed var(--greenM);color:var(--green);font-weight:600}
+.svpill svg.emo{width:18px;height:18px;flex:none}
+.compact .svpill{padding:7px 11px;font-size:13px;gap:5px}
+.svmore3{color:var(--quiet);font-weight:700;letter-spacing:1px}
+.svdot{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
+.svlink{text-decoration:none;color:inherit}
+.svic.sm{width:34px;height:34px;font-size:18px;flex:none}
+.svdue{display:block;color:#8a6a00;font-size:12px}
+.svpig svg.emo{width:40px;height:40px;color:var(--green)}

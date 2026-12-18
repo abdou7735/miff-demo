@@ -51,7 +51,7 @@ const EMO = {
   "🔢": "hash", "📇": "contact", "📥": "inbox", "⚠": "alert", "⛔": "ban", "❌": "ban", "✅": "check", "✓": "check", "✕": "x", "📧": "mail",
   "💾": "disk", "📦": "box", "⚡": "bolt", "📲": "phone", "📄": "doc", "🎂": "cake", "👶": "baby", "🎓": "grad", "🏠": "home",
   "➤": "send", "🔗": "link", "📎": "clip", "🖥": "server", "🗄": "server", "☁": "cloud", "🪪": "idcard", "🙂": "user", "👋": "user",
-  "👤": "user", "🧑": "user", "👴": "user", "🖼": "image", "⛶": "expand", "🕘": "clock",
+  "👤": "user", "🧑": "user", "👴": "user", "🖼": "image", "⛶": "expand", "🕘": "clock", "🐷": "coins", "💰": "coins",
 };
 function withIcons(text) {
   if (!EMOJI_RE.test(text)) return [document.createTextNode(text)];
@@ -193,6 +193,7 @@ const P = {
   reply: "M9 15 4 10l5-5M4 10h10a6 6 0 0 1 6 6v3",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   pin: "M9 4h6l-1 6 4 4H6l4-4zM12 14v7",
+  coins: "M2 8a6 6 0 1 0 12 0 6 6 0 1 0-12 0M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82",
 };
 export function icon(name) {
   return s("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
