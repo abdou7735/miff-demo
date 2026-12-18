@@ -271,7 +271,7 @@ body.inchat main{padding-bottom:calc(150px + var(--safeB))}
 .privrow input { width: 22px; height: 22px; accent-color: var(--green, #1f6b4f); flex: none; }
 
 /* Arbre : espace libre (glisser, pincer, molette) */
-.treecanvas{position:relative;margin:0;border-radius:16px;border:1px solid var(--line);height:min(64vh,640px);min-height:360px;overflow:hidden;touch-action:none;cursor:grab;background:radial-gradient(circle,#e7ece9 1px,transparent 1.2px) 0 0/22px 22px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);user-select:none;-webkit-user-select:none}
+.treecanvas{position:relative;margin:0;border-radius:16px;border:1px solid var(--line);height:min(64vh,640px);min-height:360px;overflow:hidden;overflow:clip;touch-action:none;cursor:grab;background:radial-gradient(circle,#e7ece9 1px,transparent 1.2px) 0 0/22px 22px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);user-select:none;-webkit-user-select:none}
 .treecanvas.grabbing{cursor:grabbing}
 .treeworld{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .treeworld svg{display:block}

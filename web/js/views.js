@@ -420,6 +420,8 @@ export async function viewTree() {
     h("button", { "aria-label": "Voir tout l'arbre", onclick: () => centerOn(st.center, true) }, "◎"),
     h("button", { "aria-label": "Plein écran", onclick: full }, "⛶"));
   box.append(tools, h("button", { class: "treeadd", "aria-label": "Ajouter un membre de la famille", onclick: () => addMemberSheet() }, h("span", {}, "+"), "Ajouter"));
+  // Le cadre ne doit jamais défiler tout seul (Safari le fait en ouvrant ou fermant une fenêtre) : on se déplace seulement avec le zoom.
+  box.addEventListener("scroll", () => { if (box.scrollLeft || box.scrollTop) { box.scrollLeft = 0; box.scrollTop = 0; } });
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && box.classList.contains("full")) full(); });
   window.addEventListener("resize", () => { if (box.isConnected && svg) apply(); });
   window.addEventListener("hashchange", () => document.body.classList.remove("treefull"), { once: true });
