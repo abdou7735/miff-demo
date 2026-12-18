@@ -1,9 +1,9 @@
 // Épargne familiale : cagnottes, épargne de chaque mois, demandes d'aide.
 // MemoDoc ne fait pas circuler l'argent. Chacun fait son virement ; MemoDoc le voit arriver grâce aux mails d'alerte de la banque
 // (ou la personne note « J'ai versé »), et toute la famille voit où on en est.
-import { api } from "./api.js?v=1797570148";
-import { ask, frDate, h, initials, sheet, toast } from "./ui.js?v=1797570148";
-import { state, loadMembers } from "./views.js?v=1797570148";
+import { api } from "./api.js?v=1797576987";
+import { ask, frDate, h, initials, sheet, toast } from "./ui.js?v=1797576987";
+import { state, loadMembers } from "./views.js?v=1797576987";
 
 const KIND = {
   goal: { ic: "🎯", name: "Rassembler une somme", hint: "Pour une naissance, un mariage, une maison, un cadeau…" },
