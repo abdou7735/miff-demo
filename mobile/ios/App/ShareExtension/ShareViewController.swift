@@ -38,7 +38,7 @@ class ShareViewController: UIViewController {
         if started { return }
         started = true
         guard let auth = SharedAuth.load() else {
-            return finish("Ouvrez d'abord MemoDoc et connectez-vous une fois. Ensuite, « Partager » enverra vos documents directement.", ok: false)
+            return finish("Ouvrez d'abord MemoDoc (connecté), puis revenez ici. Ensuite, « Partager » enverra vos documents directement.\n\n(\(SharedAuth.why()))", ok: false)
         }
         let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

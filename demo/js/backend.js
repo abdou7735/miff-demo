@@ -1320,6 +1320,7 @@ export async function handle(method, url, body) {
       const r = await handle("POST", "/api/uploads", fd); const sg = r.suggestion;
       const d = await handle("POST", "/api/documents", { upload_id: r.upload_id, title: sg.title, folder_id: sg.folder_id, person_id: sg.person_id,
         doc_type: sg.doc_type, year: sg.year || "", fields: sg.fields || {}, visibility: "private", targets: [] });
+      const dd = db.docs.find((x) => x.id === d.id); if (dd) dd.review = true;   // à confirmer, comme sur le vrai serveur
       db.jobs = db.jobs || {};
       db.jobs[r.upload_id] = { user_id: user.id, state: "filed", filename: r.filename, doc_id: d.id }; save();
       out.push({ upload_id: r.upload_id, state: "processing", filename: r.filename });
@@ -1334,6 +1335,7 @@ export async function handle(method, url, body) {
   if (method === "POST" && R(/^\/api\/uploads\/(\w+)\/choice$/)) {
     const j = (db.jobs || {})[m[1]]; if (!j || j.user_id !== user.id) fail(404, "Ce document n'est plus en attente.");
     await handle("PATCH", `/api/documents/${j.doc_id}`, body);
+    const dd = db.docs.find((x) => x.id === j.doc_id); if (dd) { dd.review = false; save(); }
     return { state: "filed", doc_id: j.doc_id };
   }
   if (method === "DELETE" && R(/^\/api\/uploads\/(\w+)$/)) { if (db.jobs) delete db.jobs[m[1]]; save(); return { ok: true }; }

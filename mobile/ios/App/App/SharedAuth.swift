@@ -44,15 +44,28 @@ enum SharedAuth {
          kSecAttrAccount as String: "session", kSecAttrAccessGroup as String: g]
     }
 
-    static func save(url: String, token: String) {
-        guard let g = group else { return }
+    /// Renvoie un petit état lisible (pour le diagnostic) : groupe utilisé et code du trousseau.
+    @discardableResult
+    static func save(url: String, token: String) -> String {
+        guard let g = group else { return "groupe introuvable" }
         SecItemDelete(base(g) as CFDictionary)
         guard !url.isEmpty, !token.isEmpty,
-              let data = try? JSONSerialization.data(withJSONObject: ["url": url, "token": token]) else { return }
+              let data = try? JSONSerialization.data(withJSONObject: ["url": url, "token": token]) else { return "effacé (\(g))" }
         var add = base(g)
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(add as CFDictionary, nil)
+        let st = SecItemAdd(add as CFDictionary, nil)
+        return "groupe=\(g) ajout=\(st) relu=\(load() != nil)"
+    }
+
+    /// Pourquoi la lecture échoue (pour le message de l'extension).
+    static func why() -> String {
+        guard let g = group else { return "groupe introuvable" }
+        var q = base(g)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        return "\(g) : \(SecItemCopyMatching(q as CFDictionary, &out))"
     }
 
     static func load() -> (url: String, token: String)? {

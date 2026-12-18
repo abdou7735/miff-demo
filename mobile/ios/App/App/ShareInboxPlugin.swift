@@ -14,8 +14,8 @@ public class ShareInboxPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // L'appli donne à l'extension « Partager » l'adresse du serveur et la session (vide = déconnecté).
     @objc func setAuth(_ call: CAPPluginCall) {
-        SharedAuth.save(url: call.getString("url") ?? "", token: call.getString("token") ?? "")
-        call.resolve()
+        let state = SharedAuth.save(url: call.getString("url") ?? "", token: call.getString("token") ?? "")
+        call.resolve(["state": state])
     }
 
     @objc func take(_ call: CAPPluginCall) {

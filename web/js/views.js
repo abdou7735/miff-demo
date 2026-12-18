@@ -1218,6 +1218,41 @@ export async function viewFolder(id, scope = "") {
   ];
 }
 
+// Partager un document : jamais le fichier lui-même. La personne choisie reçoit l'accès dans MemoDoc
+// et un message avec le document dans sa discussion ; elle l'ouvre dans son appli MemoDoc.
+async function shareDocSheet(d) {
+  await loadMembers();
+  const me = state.me.member.id;
+  const people = state.members.filter((m) => m.has_account && m.id !== me);
+  const already = new Set((d.targets || []).filter((t) => t.startsWith("mem:")).map((t) => Number(t.slice(4))));
+  const send = async (m, btn) => {
+    btn.disabled = true; btn.classList.add("busy");
+    try {
+      if (d.visibility !== "family" && !already.has(m.id)) {
+        const targets = d.visibility === "custom" ? [...(d.targets || []), `mem:${m.id}`] : [`mem:${m.id}`];
+        await api.patch(`/api/documents/${d.id}`, { visibility: "custom", targets });
+        d.visibility = "custom"; d.targets = targets; already.add(m.id);
+      }
+      const fd = new FormData(); fd.append("text", ""); fd.append("doc_id", d.id);
+      await api.form(`/api/chats/${encodeURIComponent(dmKey(me, m.id))}`, fd);
+      btn.classList.remove("busy"); btn.classList.add("done"); btn.querySelector(".st").textContent = "✓ Envoyé";
+      toast(`${m.first_name} peut l'ouvrir dans son MemoDoc`);
+    } catch (x) { btn.disabled = false; btn.classList.remove("busy"); toast(x.message); }
+  };
+  const link = appLink(`#/document/${d.id}`);
+  const close = sheet(h("h2", {}, "Partager dans MemoDoc"),
+    h("p", { class: "small muted", style: "margin-top:0" }, "La personne reçoit l'accès et un message avec le document. Elle l'ouvre dans son appli MemoDoc : le fichier ne quitte pas MemoDoc."),
+    people.length ? h("div", { class: "sharelist" }, people.map((m) => {
+      const has = d.visibility === "family" || already.has(m.id);
+      const b = h("button", { class: "sharerow", onclick: () => send(m, b) }, av(m), h("span", { class: "n" }, h("b", {}, `${m.first_name} ${m.last_name || ""}`.trim()), h("small", {}, has ? "A déjà accès" : "Recevra l'accès")), h("span", { class: "st" }, "Envoyer"));
+      return b;
+    })) : h("p", { class: "small muted" }, "Personne d'autre n'a encore de compte MemoDoc. Invitez-les depuis Réglages › Lien pour rejoindre la famille."),
+    h("button", { class: "btn sec", style: "margin-top:12px", onclick: async () => {
+      try { await navigator.clipboard.writeText(link); toast("Lien MemoDoc copié : seuls ceux qui ont accès pourront l'ouvrir"); } catch { toast(link); }
+    } }, "🔗 Copier le lien MemoDoc"),
+    h("button", { class: "btn ghost", onclick: () => close() }, "Fermer"));
+}
+
 export async function viewDocument(id) {
   if (!state.groups) state.groups = await api.get("/api/groups").catch(() => null);
   let d;
@@ -1237,13 +1272,7 @@ export async function viewDocument(id) {
     ["Ajouté", `le ${frDate(d.created_at.slice(0, 10))}${!d.mine && d.owner_name ? ` par ${d.owner_name}` : ""}`],
     ...fields.map((f) => [f.label, f.value]),
   ].filter(Boolean);
-  const share = navigator.share && d.mine ? h("button", { class: "btn sec", onclick: async () => {
-    try {
-      const blob = await api.get(fileUrl);
-      const file = new File([blob], `${d.title}.pdf`, { type: d.mime });
-      await navigator.share({ files: [file], title: d.title });
-    } catch { /* annulé */ }
-  } }, "Partager") : null;
+  const share = d.mine ? h("button", { class: "btn sec", onclick: () => shareDocSheet(d) }, "Partager") : null;
   const out = [
     h("div", { class: "crumb" }, h("a", { href: "#/documents" }, "Documents"), "›", h("a", { href: `#/dossier/${d.folder_id}` }, d.folder_name)),
     h("div", { class: "dochead" }, dateTile(d), h("div", {}, h("h2", {}, d.title), h("div", {}, visBadge(d), " ", expiryBadge(d)))),
@@ -1330,7 +1359,29 @@ let jobPoll = 0;
 export async function viewVerifyJob(uid) {
   const hash = location.hash, me = ++jobPoll;
   const st = await api.get(`/api/uploads/${uid}/status`);
-  if (st.state === "filed") { location.replace(`#/document/${st.doc_id}`); return []; }
+  if (st.state === "filed") {
+    // Lu par MemoDoc et pas encore confirmé : on montre tout de suite ce qu'il a trouvé, modifiable, avec Confirmer / Refuser.
+    const d = st.chosen ? null : await api.get(`/api/documents/${st.doc_id}`).catch(() => null);
+    if (!d || !d.review) { location.replace(`#/document/${st.doc_id}`); return []; }
+    await loadMembers();
+    const form = await docForm({
+      header: h("div", { class: "detected" }, h("b", {}, "✓ Document lu"),
+        d.doc_type_label ? `Reconnu : ${String(d.doc_type_label).toLowerCase()}. Vérifiez ce que MemoDoc a rempli, changez ce qui ne va pas, puis confirmez.`
+          : "Vérifiez ce que MemoDoc a rempli, changez ce qui ne va pas, puis confirmez."),
+      preview: `/api/documents/${d.id}/page/1`,
+      values: { title: d.title, folder_id: d.folder_id, extra_folder_ids: (d.extra_folders || []).map((f) => f.id), keywords: d.keywords || [], person_id: d.person_id, year: d.year, fields: d.fields, visibility: d.visibility, targets: d.targets, hidden: d.hidden },
+      warn: {}, submitLabel: "✓ Confirmer et ranger",
+      onSubmit: async (body) => {
+        const r = await api.post(`/api/uploads/${uid}/choice`, body);
+        toast("Document rangé"); location.hash = `#/document/${r.doc_id || d.id}`;
+      },
+    });
+    const refuse = h("button", { class: "btn danger", style: "margin-top:10px;width:100%", onclick: async () => {
+      if (!(await ask(`Refuser « ${d.title} » ? Le document est retiré de MemoDoc.`, "Refuser"))) return;
+      try { await api.del(`/api/documents/${d.id}`); await api.del(`/api/uploads/${uid}`).catch(() => {}); toast("Document retiré"); location.hash = "#/ajouter"; } catch (x) { toast(x.message); }
+    } }, "✕ Refuser ce document");
+    return [form, refuse].flat();
+  }
   if (st.state === "error") {
     return [h("div", { class: "card" }, h("b", {}, "⚠️ " + st.error),
       h("div", { style: "display:flex;gap:8px;margin-top:12px" },
@@ -1365,7 +1416,7 @@ export async function viewVerifyJob(uid) {
     let s2;
     try { s2 = await api.get(`/api/uploads/${uid}/status`); } catch { setTimeout(poll, 4000); return; }
     if (location.hash !== hash || me !== jobPoll) return;
-    if (s2.state === "processing") { setTimeout(poll, 1500); return; }
+    if (s2.state === "processing") { setTimeout(poll, 1200); return; }
     if (manual.childNodes.length && s2.state === "filed") {
       // La personne remplit le formulaire : on la laisse finir, son choix corrigera le rangement.
       return;
