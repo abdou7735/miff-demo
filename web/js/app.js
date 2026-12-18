@@ -3,6 +3,7 @@ import "./native.js";
 import { api, ApiError, NATIVE, media, server } from "./api.js";
 import { errBox, h, icon, initials, toast } from "./ui.js";
 import * as V from "./views.js";
+import * as E from "./epargne.js";
 import { lockAtStart } from "./lock.js";
 import { checkShared } from "./share.js";
 import { startPush } from "./push.js";
@@ -57,6 +58,10 @@ const ROUTES = [
   [/^#\/ajouter-famille$/, "Ajouter un membre à la famille", "profil", () => V.viewAddFamily(), "#/arbre"],
   [/^#\/comptes$/, "Comptes et mots de passe", "profil", () => V.viewAccountsProvider(), "#/reglages"],
   [/^#\/demenager$/, "Déménager MemoDoc", "profil", () => V.viewMove(), "#/reglages"],
+  [/^#\/epargne$/, "Épargne familiale", "profil", () => E.viewSavings(), "#/profil"],
+  [/^#\/epargne\/nouvelle$/, "Nouvelle épargne", "profil", () => E.viewNewSaving(), "#/epargne"],
+  [/^#\/epargne\/aide$/, "Demander de l'aide", "profil", () => E.viewNewSaving("help"), "#/epargne"],
+  [/^#\/epargne\/(\d+)$/, "Épargne", "profil", (m) => E.viewSaving(Number(m[1])), "#/epargne"],
   [/^#\/chat$/, "Discussions", "chat", () => V.viewChats()],
   [/^#\/chat\/([\w:-]+)$/, "Discussion", "chat", (m) => V.viewChat(m[1]), "#/chat"],
   [/^#\/notifications$/, "Notifications", "", () => V.viewNotifications(), "back"],

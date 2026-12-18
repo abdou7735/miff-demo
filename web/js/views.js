@@ -524,6 +524,7 @@ export async function viewPerson(id) {
     tile("🌳", "Arbre", () => { state.tree = { focus: (p.spouses.length || p.children.length) ? p.id : null, center: p.id }; location.hash = "#/arbre"; }),
     !isMe && p.has_account ? tile("💬", "Écrire", () => { location.hash = `#/chat/${dmKey(state.me.member.id, p.id)}`; }) : null,
     tile("➕", "Ajouter", () => addMemberSheet(p.id)),
+    isMe ? tile("🐷", "Épargne", () => { location.hash = "#/epargne"; }) : null,
     p.can_edit ? tile("✏️", "Modifier", () => menu(isMe ? "Ma fiche" : `La fiche de ${p.first_name}`, [
       ["✏️", "Modifier les informations", () => editPerson(p)],
       ["📷", "Changer la photo", () => photoSheet(p)],
@@ -1940,7 +1941,7 @@ export async function viewNotifications() {
         inDays === 0 ? wishButton(m, "Souhaiter") : null)))] : null,
     h("h2", {}, "Notifications"),
     data.notifications.length ? h("div", { class: "card" }, data.notifications.map((n) => h("a", { class: `notif ${n.read ? "" : "new"}`, href: n.link || "#/arbre" },
-      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲", shared: "📄", upload: "📥" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
+      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲", shared: "📄", upload: "📥", saving: "🐷" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
       : h("div", { class: "empty" }, "Rien de nouveau pour le moment."),
     data.my_requests.length ? [h("h2", {}, "Mes demandes"), h("div", { class: "card" }, data.my_requests.map((r) => h("a", { class: "notif", href: `#/document/${r.doc_id}` },
       h("span", { class: "nic" }, r.status === "accepted" ? "✅" : r.status === "refused" ? "⛔" : "⏳"),

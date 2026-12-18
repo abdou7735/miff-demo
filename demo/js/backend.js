@@ -675,6 +675,85 @@ export async function handle(method, url, body) {
     }
     save(); return { id };
   }
+  // ---------------------------------------------------------- Épargne familiale (comme le serveur)
+  if (path.startsWith("/api/savings")) {
+    const me = user.member_id;
+    const name = (id) => db.members.find((x) => x.id === id)?.first_name || "?";
+    if (!db.savings) {
+      const others = [...accs].filter((x) => x !== me);
+      const ym = new Date().toISOString().slice(0, 7);
+      db.savings = [
+        { id: 1, kind: "monthly", title: "Voyage en famille", note: "Chacun met 100 € de côté. Dans un an, on part tous ensemble !", emoji: "✈️", currency: "EUR", target: 0, monthly: 100, months: 12, start_month: ym, deadline: "", for_member: null, created_by: me, status: "open", created_at: nowS(), people: [] },
+        { id: 2, kind: "goal", title: "Naissance du bébé", note: "Pour la poussette, le lit et les premiers mois.", emoji: "👶", currency: "EUR", target: 800, monthly: 0, months: 0, start_month: "", deadline: "", for_member: others[0] || null, created_by: others[1] || me, status: "open", created_at: nowS(), people: [] },
+        { id: 3, kind: "help", title: "Réparer la voiture", note: "Le garage m'a annoncé 450 €. Si quelqu'un peut aider un peu, merci beaucoup.", emoji: "🚗", currency: "EUR", target: 450, monthly: 0, months: 0, start_month: "", deadline: "", for_member: others[0] || me, created_by: others[0] || me, status: "open", created_at: nowS(), people: [] },
+      ];
+      db.savings_moves = [
+        { id: 1, saving_id: 1, member_id: others[0] || me, amount: 100, note: "virement", at: nowS() },
+        { id: 2, saving_id: 2, member_id: others[1] || me, amount: 200, note: "", at: nowS() },
+        { id: 3, saving_id: 2, member_id: others[2] || me, amount: 150, note: "espèces", at: nowS() },
+        { id: 4, saving_id: 3, member_id: others[1] || me, amount: 100, note: "Courage !", at: nowS() },
+      ];
+    }
+    const aud = (s) => new Set([...(s.people.length ? s.people : accs), s.created_by]);
+    const out = (s, full) => {
+      const mv = db.savings_moves.filter((x) => x.saving_id === s.id).sort((a, b) => b.id - a.id);
+      const by = {}; for (const x of mv) by[x.member_id] = (by[x.member_id] || 0) + x.amount;
+      const total = mv.reduce((a, x) => a + x.amount, 0);
+      let target = s.target;
+      if (s.kind === "monthly" && !target && s.months) target = s.monthly * s.months * Math.max(1, s.people.length || accs.size);
+      let el = 0;
+      if (s.kind === "monthly" && s.start_month) { const [y, m] = s.start_month.split("-").map(Number); const t = new Date(); el = Math.max(0, Math.min((t.getFullYear() - y) * 12 + t.getMonth() + 1 - m + 1, s.months || 999)); }
+      const due = s.monthly * el;
+      const o = { ...s, people: s.people, everyone: !s.people.length, target, total, mine: by[me] || 0, is_owner: s.created_by === me, by_name: name(s.created_by),
+        for_name: s.for_member ? name(s.for_member) : "", count: new Set(mv.filter((x) => x.amount > 0).map((x) => x.member_id)).size, replies: mv.length,
+        month_index: el, my_due: s.kind === "monthly" ? Math.max(0, due - (by[me] || 0)) : 0 };
+      if (full) {
+        let ppl = s.people.length ? s.people : [...accs].sort((a, b) => a - b);
+        if (s.kind === "help") ppl = ppl.filter((x) => x !== s.created_by);
+        o.moves = mv.map((x) => ({ id: x.id, member_id: x.member_id, name: name(x.member_id), amount: x.amount, note: x.note, at: x.at, mine: x.member_id === me }));
+        o.members = ppl.map((x) => ({ member_id: x, name: name(x), paid: by[x] || 0, late: s.kind === "monthly" && (by[x] || 0) < due }));
+      }
+      return o;
+    };
+    const get = (id) => { const s = db.savings.find((x) => x.id === id); if (!s || !aud(s).has(me)) fail(404, "Épargne introuvable."); return s; };
+    if (path === "/api/savings" && method === "GET") { save(); return db.savings.filter((s) => aud(s).has(me)).sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || b.id - a.id).map((s) => out(s)); }
+    if (path === "/api/savings" && method === "POST") {
+      const kind = ["goal", "monthly", "help"].includes(body.kind) ? body.kind : "goal";
+      if (!String(body.title || "").trim()) fail(400, "Donnez un nom.");
+      if (kind === "monthly" && !(body.monthly > 0)) fail(400, "Indiquez combien chacun met de côté chaque mois.");
+      if (kind !== "monthly" && !(body.target > 0)) fail(400, kind === "help" ? "Indiquez la somme dont vous avez besoin." : "Indiquez la somme à rassembler.");
+      const ym = new Date().toISOString().slice(0, 7);
+      const people = (body.people || []).length ? [...new Set([...body.people, me])] : [];
+      const s = { id: nextId("savings"), kind, title: body.title.trim(), note: (body.note || "").trim(), emoji: body.emoji || "", currency: body.currency || "EUR", target: body.target || 0,
+        monthly: body.monthly || 0, months: kind === "monthly" ? body.months || 0 : 0, start_month: kind === "monthly" ? ym : "", deadline: body.deadline || "",
+        for_member: body.for_member || (kind === "help" ? me : null), created_by: me, status: "open", created_at: nowS(), people };
+      db.savings.push(s);
+      for (const x of aud(s)) if (x !== me) notify(x, "saving", kind === "help" ? `${name(me)} demande de l'aide : « ${s.title} »` : `${name(me)} a créé une épargne : « ${s.title} »`, `#/epargne/${s.id}`);
+      save(); return out(s, true);
+    }
+    if (R(/^\/api\/savings\/(\d+)\/moves\/(\d+)$/) && method === "DELETE") {
+      const s = get(Number(m[1])); const x = db.savings_moves.find((y) => y.id === Number(m[2]) && y.saving_id === s.id);
+      if (!x || x.member_id !== me) fail(404, "Versement introuvable.");
+      db.savings_moves = db.savings_moves.filter((y) => y !== x); save(); return out(s, true);
+    }
+    if (R(/^\/api\/savings\/(\d+)\/moves$/)) {
+      const s = get(Number(m[1]));
+      if (s.status !== "open") fail(400, "Cette épargne est terminée.");
+      const amount = Number(body.amount || 0);
+      if (!(amount > 0) && !String(body.note || "").trim()) fail(400, "Indiquez une somme ou écrivez un mot.");
+      db.savings_moves.push({ id: nextId("savings_moves"), saving_id: s.id, member_id: me, amount, note: (body.note || "").trim(), at: nowS() });
+      if (s.created_by !== me) notify(s.created_by, "saving", amount ? `${name(me)} a versé ${amount} € pour « ${s.title} »` : `${name(me)} a répondu à votre demande`, `#/epargne/${s.id}`);
+      save(); return out(s, true);
+    }
+    if (R(/^\/api\/savings\/(\d+)$/)) {
+      const s = get(Number(m[1]));
+      if (method === "GET") return out(s, true);
+      if (s.created_by !== me) fail(403, "Seule la personne qui l'a créée peut la modifier.");
+      if (method === "DELETE") { db.savings = db.savings.filter((x) => x !== s); save(); return { ok: true }; }
+      for (const k of ["title", "note", "target", "deadline", "status"]) if (body[k] !== undefined && body[k] !== null) s[k] = body[k];
+      save(); return out(s, true);
+    }
+  }
   // ---------------------------------------------------------- Stockage (simulé dans la démo)
   if (path.startsWith("/api/storage")) {
     if (!user.is_admin) fail(403, "Réservé au chef de famille.");
