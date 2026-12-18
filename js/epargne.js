@@ -1,9 +1,9 @@
 // Épargne familiale : cagnottes, épargne de chaque mois, demandes d'aide.
 // MemoDoc ne fait pas circuler l'argent. Chacun fait son virement ; MemoDoc le voit arriver grâce aux mails d'alerte de la banque
 // (ou la personne note « J'ai versé »), et toute la famille voit où on en est.
-import { api } from "./api.js?v=1797568691";
-import { ask, frDate, h, initials, sheet, toast } from "./ui.js?v=1797568691";
-import { state, loadMembers } from "./views.js?v=1797568691";
+import { api } from "./api.js?v=1797570148";
+import { ask, frDate, h, initials, sheet, toast } from "./ui.js?v=1797570148";
+import { state, loadMembers } from "./views.js?v=1797570148";
 
 const KIND = {
   goal: { ic: "🎯", name: "Rassembler une somme", hint: "Pour une naissance, un mariage, une maison, un cadeau…" },
@@ -49,6 +49,67 @@ function savingCard(s) {
       h("span", { class: "muted", style: "margin-left:auto" }, s.count ? `${s.count} participant${s.count > 1 ? "s" : ""}` : s.kind === "help" && s.replies ? `${s.replies} réponse${s.replies > 1 ? "s" : ""}` : "")));
 }
 
+// ---------------------------------------------------------------- L'épargne dans chaque famille
+// Une « famille » : toute la famille (Notre famille, la discussion Famille), un groupe de discussion, ou la famille d'une personne dans l'arbre.
+let cache = null;
+async function allSavings() {
+  if (!cache || Date.now() - cache.at > 20000) cache = { at: Date.now(), p: Promise.all([api.get("/api/savings"), api.get("/api/savings-scopes").catch(() => ({ can_create: false, groups: [] }))]) };
+  return cache.p;
+}
+export function forgetSavings() { cache = null; }
+const inFamily = (s, f) => f.scope === "all" ? (s.scope || "all") === "all" : s.scope === f.scope && s.scope_ref === f.ref;
+const famHash = (f) => f.scope === "group" ? `#/epargne/groupe/${f.ref}` : f.scope === "branch" ? `#/epargne/branche/${f.ref}` : "#/epargne/famille";
+function newIn(f) { sessionStorage.setItem("sv-scope", JSON.stringify(f)); location.hash = "#/epargne/nouvelle"; }
+
+// Le petit bouton « Épargne » d'une famille : le montant, ou « N épargnes · ··· » s'il y en a plusieurs.
+export function savingsPill(f, compact = false) {
+  const box = h("div", { class: `svpillbox ${compact ? "compact" : ""}` });
+  allSavings().then(([list, sc]) => {
+    const mine = list.filter((s) => s.status === "open" && s.kind !== "help" && inFamily(s, f));
+    if (!mine.length) {
+      if (sc.can_create) box.replaceChildren(h("button", { class: "svpill add", onclick: () => newIn(f), "aria-label": "Créer une épargne" }, "💰", compact ? null : h("span", {}, "Créer une épargne")));
+      return;
+    }
+    const cur = mine[0].currency, total = mine.reduce((a, s) => a + (s.currency === cur ? s.total : 0), 0);
+    const late = mine.reduce((a, s) => a + (s.my_due || 0), 0);
+    box.replaceChildren(h("a", { class: "svpill", href: mine.length === 1 ? `#/epargne/${mine[0].id}` : famHash(f) },
+      "💰", compact ? null : h("span", {}, mine.length === 1 ? mine[0].title : `${mine.length} épargnes`), h("b", {}, money(total, cur)),
+      late ? h("i", { class: "svdot", title: "À verser ce mois-ci" }) : null, mine.length > 1 ? h("span", { class: "svmore3" }, "···") : null));
+  }).catch(() => box.remove());
+  return box;
+}
+
+// « Mes épargnes » dans Mon profil : toutes celles où je suis, toutes familles confondues.
+export async function mySavings() {
+  const [list] = await allSavings();
+  const open = list.filter((s) => s.status === "open");
+  if (!open.length) return null;
+  return [h("h2", {}, "Mes épargnes"),
+    h("div", { class: "card svpeople" }, open.slice(0, 5).map((s) => h("a", { class: "svrow svlink", href: `#/epargne/${s.id}` },
+      h("span", { class: "svic sm" }, s.emoji || KIND[s.kind].ic),
+      h("div", { class: "svmv" }, h("b", {}, s.title), h("small", { class: "muted" }, s.kind === "help" ? `Demande de ${s.by_name}` : s.scope_label)),
+      h("div", { style: "margin-left:auto;text-align:right" }, h("b", {}, money(s.total, s.currency)),
+        s.my_due ? h("small", { class: "svdue" }, `à verser : ${money(s.my_due, s.currency)}`) : s.to_check ? h("small", { class: "svdue" }, `${s.to_check} à vérifier`) : null)))),
+    h("a", { class: "linkbtn", href: "#/epargne" }, open.length > 5 ? `Voir les ${open.length} épargnes` : "Toutes mes épargnes")];
+}
+
+export async function viewFamilySavings(f) {
+  if (!state.members.length) await loadMembers().catch(() => null);
+  forgetSavings();
+  const [list, sc] = await allSavings();
+  const mine = list.filter((s) => inFamily(s, f) && (s.kind !== "help" || f.scope === "all"));
+  const g = f.scope === "group" ? (sc.groups || []).find((x) => x.id === f.ref) : null;
+  const name = f.scope === "group" ? g?.name || "Groupe" : f.scope === "branch" ? `Famille de ${M(f.ref)?.first_name || "?"}` : "Toute la famille";
+  const open = mine.filter((s) => s.status === "open"), done = mine.filter((s) => s.status !== "open");
+  return [
+    h("div", { class: "svhero" }, h("div", { class: "svpig" }, "💰"), h("div", {}, h("h2", {}, name), h("p", { class: "muted small", style: "margin:2px 0 0" }, open.length ? `${open.length} épargne${open.length > 1 ? "s" : ""} en cours` : "Pas encore d'épargne ici."))),
+    sc.can_create ? h("button", { class: "btn", style: "margin-top:12px", onclick: () => newIn(f) }, "+ Nouvelle épargne pour cette famille") : null,
+    ...open.map(savingCard),
+    done.length ? [h("h2", {}, "Terminées"), ...done.map(savingCard)] : null,
+    h("a", { class: "linkbtn", href: "#/epargne", style: "margin-top:12px;display:inline-block" }, "Toutes mes épargnes"),
+  ];
+}
+
 export async function viewSavings() {
   const [list, sc] = await Promise.all([api.get("/api/savings"), api.get("/api/savings-scopes").catch(() => ({ can_create: false }))]);
   const help = list.filter((s) => s.kind === "help" && s.status === "open");
@@ -57,8 +118,8 @@ export async function viewSavings() {
   const total = open.reduce((a, s) => a + (s.currency === (open[0]?.currency || "EUR") ? s.total : 0), 0);
   return [
     h("div", { class: "svhero" },
-      h("div", { class: "svpig" }, "🐷"),
-      h("div", {}, h("h2", {}, "Épargne familiale"),
+      h("div", { class: "svpig" }, "💰"),
+      h("div", {}, h("h2", {}, "Mes épargnes"),
         h("p", { class: "muted small", style: "margin:2px 0 0" }, open.length ? `${open.length} en cours · ${money(total, open[0]?.currency)} rassemblés` : "Mettez de l'argent de côté ensemble, pour les beaux projets comme pour les coups durs."))),
     h("div", { class: "acttiles" },
       sc.can_create ? h("button", { class: "acttile", onclick: () => { location.hash = "#/epargne/nouvelle"; } }, h("span", { class: "ai" }, "＋"), h("span", {}, "Nouvelle épargne")) : null,
@@ -103,7 +164,7 @@ function payCard(s) {
   return h("div", { class: "card svpay" },
     h("b", {}, "💳 Comment verser"),
     s.pay_link ? h("a", { class: "btn", href: s.pay_link, target: "_blank", rel: "noopener" },
-      "Ouvrir le lien de paiement", amt ? ` · ${money(amt, s.currency)}` : "") : null,
+      /wero/i.test(s.pay_link) ? "Payer avec Wero" : "Ouvrir le lien de paiement", amt ? ` · ${money(amt, s.currency)}` : "") : null,
     s.iban ? h("div", { class: "svrib" },
       h("div", {}, h("small", { class: "muted" }, `Virement${s.holder ? " à " + s.holder : ""}`), h("b", {}, s.iban.replace(/(.{4})/g, "$1 ").trim())),
       h("button", { class: "chip", type: "button", onclick: () => copy(s.iban, "IBAN") }, "Copier")) : null,
@@ -116,7 +177,7 @@ function payCard(s) {
 }
 
 function payFields(v = {}) {
-  const link = h("input", { class: "field", placeholder: "Lien de paiement (facultatif)", value: v.pay_link || "", inputmode: "url", autocapitalize: "off" });
+  const link = h("input", { class: "field", placeholder: "Lien Wero du compte (facultatif)", value: v.pay_link || "", inputmode: "url", autocapitalize: "off" });
   const iban = h("input", { class: "field", placeholder: "IBAN du compte (facultatif)", value: v.iban || "", autocapitalize: "characters", style: "margin-top:8px" });
   const holder = h("input", { class: "field", placeholder: "Au nom de (facultatif)", value: v.holder || "", style: "margin-top:8px" });
   return { els: [link, iban, holder], val: () => ({ pay_link: link.value.trim(), iban: iban.value.trim(), holder: holder.value.trim() }) };
@@ -127,7 +188,7 @@ function payEditSheet(s, after) {
   const go = h("button", { class: "btn", onclick: async () => {
     try { after(await api.patch(`/api/savings/${s.id}`, f.val())); close(); toast("Enregistré"); } catch (e) { toast(e.message); }
   } }, "Enregistrer");
-  const close = sheet(h("h2", {}, "Où envoyer l'argent"), h("p", { class: "muted small" }, "L'IBAN du compte de l'épargne (et un lien de paiement si vous en avez un). Seules les personnes de cette épargne les voient."), ...f.els, go);
+  const close = sheet(h("h2", {}, "Où envoyer l'argent"), h("p", { class: "muted small" }, "L'IBAN du compte de l'épargne, et son lien Wero (dans l'app BoursoBank : Virements → … → Wero → QR code → partager le lien). Seules les personnes de cette épargne les voient."), ...f.els, go);
 }
 
 function statementButton(s, after) {
@@ -269,6 +330,7 @@ export async function viewSaving(id) {
   if (!state.members.length) await loadMembers().catch(() => null);
   const root = h("div", {});
   const draw = (s) => {
+    forgetSavings();
     const p = pct(s);
     const open = s.status === "open";
     const owner = s.is_owner;
@@ -341,7 +403,9 @@ export async function viewNewSaving(kind0 = "") {
     return h("div", { class: "hint" }, h("b", {}, "Seuls les chefs de famille créent les épargnes."), h("br"), "Vous pouvez demander de l'aide à la famille : ",
       h("a", { href: "#/epargne/aide" }, "faire une demande"), ".");
   }
-  const v = { emoji: "", people: new Set(), scope: "all", ref: null, currency: localStorage.getItem("miff-cur") || "EUR" };
+  const pre = JSON.parse(sessionStorage.getItem("sv-scope") || "null") || {};
+  sessionStorage.removeItem("sv-scope");
+  const v = { emoji: "", people: new Set(), scope: pre.scope || "all", ref: pre.ref ?? null, currency: localStorage.getItem("miff-cur") || "EUR" };
   const heads = state.members.filter((m) => !m.deceased).sort((a, b) => (a.generation ?? 9) - (b.generation ?? 9));
   const accounts = state.members.filter((m) => m.has_account && m.id !== me);
   const draw = () => {
@@ -370,7 +434,7 @@ export async function viewNewSaving(kind0 = "") {
       v.scope === "people" ? h("div", { class: "chips", style: "margin-top:8px;flex-wrap:wrap" }, accounts.map((m) =>
         h("button", { class: `chip ${v.people.has(m.id) ? "on" : ""}`, type: "button", onclick: () => { v.people.has(m.id) ? v.people.delete(m.id) : v.people.add(m.id); drawWho(); } }, m.first_name))) : null));
     drawWho();
-    const go = h("button", { class: "btn", type: "submit" }, kind === "help" ? "🙋 Envoyer ma demande" : "🐷 Créer l'épargne");
+    const go = h("button", { class: "btn", type: "submit" }, kind === "help" ? "🙋 Envoyer ma demande" : "💰 Créer l'épargne");
     const form = h("form", { onsubmit: async (e) => {
       e.preventDefault();
       if (v.scope === "people" && !v.people.size) return toast("Choisissez au moins une personne.");
@@ -380,7 +444,7 @@ export async function viewNewSaving(kind0 = "") {
         const s = await api.post("/api/savings", { kind, title: title.value, note: note.value, emoji: v.emoji, currency: cur.value,
           target: Number(target.value || 0), monthly: Number(monthly.value || 0), months: Number(months.value || 0), deadline: deadline.value,
           for_member: forM.value ? Number(forM.value) : null, scope: v.scope, scope_ref: v.ref, people: v.scope === "people" ? [...v.people] : [], ...pay.val() });
-        toast(kind === "help" ? "Demande envoyée à la famille" : "Épargne créée"); celebrate();
+        forgetSavings(); toast(kind === "help" ? "Demande envoyée à la famille" : "Épargne créée"); celebrate();
         location.hash = `#/epargne/${s.id}`;
       } catch (err) { toast(err.message); go.disabled = false; }
     } },
@@ -403,7 +467,7 @@ export async function viewNewSaving(kind0 = "") {
       h("label", { class: "lbl" }, kind === "help" ? "Qui reçoit ma demande ?" : "Pour quelle famille ?"), whoBox,
       h("label", { class: "lbl" }, "Message"), note,
       h("label", { class: "lbl" }, kind === "help" ? "Où recevoir l'argent ? (facultatif)" : "Où envoyer l'argent ? (facultatif)"),
-      h("p", { class: "muted small", style: "margin:0 0 8px" }, kind === "help" ? "Votre IBAN : un virement est gratuit en euros dans la zone SEPA." : "L'IBAN du compte de l'épargne. Après la création, vous pourrez relier la boîte mail de la banque pour voir les virements arriver tout seuls."),
+      h("p", { class: "muted small", style: "margin:0 0 8px" }, kind === "help" ? "Votre IBAN : un virement est gratuit en euros dans la zone SEPA." : "L'IBAN et le lien Wero du compte de l'épargne. Après la création, vous pourrez relier la boîte mail de la banque pour voir les virements arriver tout seuls."),
       ...pay.els.slice(1), pay.els[0],
       go);
     root.replaceChildren(form);

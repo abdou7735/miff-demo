@@ -1,12 +1,12 @@
 // MemoDoc : démarrage et navigation.
 import "./native.js";
-import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797568691";
-import { errBox, h, icon, initials, toast } from "./ui.js?v=1797568691";
-import * as V from "./views.js?v=1797568691";
-import * as E from "./epargne.js?v=1797568691";
-import { lockAtStart } from "./lock.js?v=1797568691";
-import { checkShared } from "./share.js?v=1797568691";
-import { startPush } from "./push.js?v=1797568691";
+import { api, ApiError, NATIVE, media, server } from "./api.js?v=1797570148";
+import { errBox, h, icon, initials, toast } from "./ui.js?v=1797570148";
+import * as V from "./views.js?v=1797570148";
+import * as E from "./epargne.js?v=1797570148";
+import { lockAtStart } from "./lock.js?v=1797570148";
+import { checkShared } from "./share.js?v=1797570148";
+import { startPush } from "./push.js?v=1797570148";
 import "./diag.js";
 // Notifications refusées : un rappel par jour, car les messages de la famille sont importants.
 function pushReminder(st) {
@@ -58,10 +58,13 @@ const ROUTES = [
   [/^#\/ajouter-famille$/, "Ajouter un membre à la famille", "profil", () => V.viewAddFamily(), "#/arbre"],
   [/^#\/comptes$/, "Comptes et mots de passe", "profil", () => V.viewAccountsProvider(), "#/reglages"],
   [/^#\/demenager$/, "Déménager MemoDoc", "profil", () => V.viewMove(), "#/reglages"],
-  [/^#\/epargne$/, "Épargne familiale", "profil", () => E.viewSavings(), "#/profil"],
+  [/^#\/epargne$/, "Mes épargnes", "profil", () => E.viewSavings(), "#/profil"],
   [/^#\/epargne\/nouvelle$/, "Nouvelle épargne", "profil", () => E.viewNewSaving(), "#/epargne"],
   [/^#\/epargne\/aide$/, "Demander de l'aide", "profil", () => E.viewNewSaving("help"), "#/epargne"],
   [/^#\/epargne\/(\d+)$/, "Épargne", "profil", (m) => E.viewSaving(Number(m[1])), "#/epargne"],
+  [/^#\/epargne\/famille$/, "Épargne de la famille", "arbre", () => E.viewFamilySavings({ scope: "all" }), "#/arbre"],
+  [/^#\/epargne\/groupe\/(\d+)$/, "Épargne du groupe", "chat", (m) => E.viewFamilySavings({ scope: "group", ref: Number(m[1]) }), "#/chat"],
+  [/^#\/epargne\/branche\/(\d+)$/, "Épargne de la famille", "arbre", (m) => E.viewFamilySavings({ scope: "branch", ref: Number(m[1]) }), "#/arbre"],
   [/^#\/chat$/, "Discussions", "chat", () => V.viewChats()],
   [/^#\/chat\/([\w:-]+)$/, "Discussion", "chat", (m) => V.viewChat(m[1]), "#/chat"],
   [/^#\/notifications$/, "Notifications", "", () => V.viewNotifications(), "back"],

@@ -1,11 +1,12 @@
 // Les écrans de l'appli.
-import { api } from "./api.js?v=1797568691";
-import { openScanner } from "./scanner.js?v=1797568691";
-import { lockEnabled, lockInfo, lockSupported, pinEnabled, setLockEnabled, setPin, testLock } from "./lock.js?v=1797568691";
-import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797568691";
-import { drawTree, familyView } from "./tree.js?v=1797568691";
-import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797568691";
-import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797568691";
+import { api } from "./api.js?v=1797570148";
+import { openScanner } from "./scanner.js?v=1797570148";
+import { lockEnabled, lockInfo, lockSupported, pinEnabled, setLockEnabled, setPin, testLock } from "./lock.js?v=1797570148";
+import { pushState, pushSupported, startPush, stopPush } from "./push.js?v=1797570148";
+import { drawTree, familyView } from "./tree.js?v=1797570148";
+import { mySavings, savingsPill } from "./epargne.js?v=1797570148";
+import { api as _a, DEFAULT_SERVER, DEMO, NATIVE, media, server } from "./api.js?v=1797570148";
+import { apiImg, apiLink, ask, chime, errBox, fitJpeg, folderIcon, frDate, fullName, h, icon, initials, sheet, squareJpeg, toast, VIS_LABEL, xfade, years } from "./ui.js?v=1797570148";
 
 export const state = { shared: null, me: null, members: [], groups: null, treeScale: null, docTab: "dossiers", generation: null, pending: null };
 
@@ -302,6 +303,7 @@ export async function viewTree() {
   const box = h("div", { class: "treecanvas", "aria-label": "Arbre : glissez pour vous déplacer, pincez ou utilisez la molette pour zoomer" }, world);
   const pick = (id) => (location.hash = `#/personne/${id}`);
   const banner = h("div");
+  const svBox = h("div");
   const info = h("div", { class: "hint" });
   // La vue : décalage (x, y) et zoom (k). L'arbre est dessiné une fois, on le déplace en entier.
   const v = { x: 0, y: 0, k: 1 };
@@ -348,6 +350,7 @@ export async function viewTree() {
     });
     const f = st.focus && M(st.focus);
     const sp = f && (f.spouses || []).map(M).filter(Boolean)[0];
+    svBox.replaceChildren(savingsPill(f ? { scope: "branch", ref: f.id } : { scope: "all" }));
     banner.replaceChildren(...(f ? [h("div", { class: "centerbar" },
       h("button", { onclick: () => { const back = st.focus; st.focus = null; st.center = back; anim = "zout"; render(true); } }, "← Toute la famille"),
       h("span", {}, "Famille de ", h("b", {}, f.first_name), sp ? [" & ", h("b", {}, sp.first_name)] : null))] : []));
@@ -453,6 +456,7 @@ export async function viewTree() {
   return [
     birthdayBanner(),
     banner,
+    svBox,
     box,
     h("div", { class: "legend" }, h("span", {}, h("i", { class: "me" }), "Moi"), h("span", {}, h("i", { style: "background:#d6f0e0" }), h("i", { style: "background:#d6e7fa;margin-left:-4px" }), h("i", { style: "background:#fadbe5;margin-left:-4px" }), "Une couleur par famille"), h("span", {}, h("i", { class: "dead" }), "Décédé")),
     info, search, results,
@@ -524,7 +528,6 @@ export async function viewPerson(id) {
     tile("🌳", "Arbre", () => { state.tree = { focus: (p.spouses.length || p.children.length) ? p.id : null, center: p.id }; location.hash = "#/arbre"; }),
     !isMe && p.has_account ? tile("💬", "Écrire", () => { location.hash = `#/chat/${dmKey(state.me.member.id, p.id)}`; }) : null,
     tile("➕", "Ajouter", () => addMemberSheet(p.id)),
-    isMe ? tile("🐷", "Épargne", () => { location.hash = "#/epargne"; }) : null,
     p.can_edit ? tile("✏️", "Modifier", () => menu(isMe ? "Ma fiche" : `La fiche de ${p.first_name}`, [
       ["✏️", "Modifier les informations", () => editPerson(p)],
       ["📷", "Changer la photo", () => photoSheet(p)],
@@ -539,6 +542,7 @@ export async function viewPerson(id) {
     infos.length ? h("div", { class: "card" }, h("dl", { class: "rel", style: "margin:0" }, infos)) : null,
     p.notes ? h("div", { class: "hint" }, p.notes, lock("notes")) : null,
     lazy(infosPart(p, isMe)),
+    isMe ? lazy(mySavings()) : null,
     !p.can_edit && p.hidden_count ? h("p", { class: "muted small" }, `🔒 ${p.first_name} garde ${p.hidden_count > 1 ? p.hidden_count + " infos" : "une info"} pour ${p.sex === "F" ? "elle" : "lui"}.`) : null,
     h("h2", {}, isMe ? "Mes documents" : `Documents de ${p.first_name}`),
     (() => {
@@ -1941,7 +1945,7 @@ export async function viewNotifications() {
         inDays === 0 ? wishButton(m, "Souhaiter") : null)))] : null,
     h("h2", {}, "Notifications"),
     data.notifications.length ? h("div", { class: "card" }, data.notifications.map((n) => h("a", { class: `notif ${n.read ? "" : "new"}`, href: n.link || "#/arbre" },
-      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲", shared: "📄", upload: "📥", saving: "🐷" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
+      h("span", { class: "nic" }, { birth: "👶", request: "🔑", answer: "✉️", join: "👋", auto: "⚡", whatsapp: "📲", shared: "📄", upload: "📥", saving: "💰" }[n.kind] || "•"), h("span", {}, n.text, h("small", {}, frDate(n.at))))))
       : h("div", { class: "empty" }, "Rien de nouveau pour le moment."),
     data.my_requests.length ? [h("h2", {}, "Mes demandes"), h("div", { class: "card" }, data.my_requests.map((r) => h("a", { class: "notif", href: `#/document/${r.doc_id}` },
       h("span", { class: "nic" }, r.status === "accepted" ? "✅" : r.status === "refused" ? "⛔" : "⏳"),
@@ -2412,6 +2416,7 @@ export async function viewChat(key) {
   return [
     h("div", { class: "chathead" }, h("a", { class: "chatback", href: "#/chat", "aria-label": "Toutes les discussions" }, icon("back")), data.kind === "dm" ? av(M(data.members.find((i) => i !== state.me.member.id))) : h("span", { class: "av grp" }, data.kind === "family" ? "🏠" : "💬"),
       h("div", { style: "flex:1" }, h("h2", {}, data.name), h("div", { class: "small muted" }, data.kind === "dm" ? "Conversation privée" : `${names.length} personnes`)),
+      data.kind === "family" ? savingsPill({ scope: "all" }, true) : key.startsWith("grp:") ? savingsPill({ scope: "group", ref: Number(key.slice(4)) }, true) : null,
       data.kind === "family" ? h("button", { class: "chatadd", "aria-label": "Ajouter un membre à la famille", title: "Ajouter un membre à la famille", onclick: () => addMemberSheet() }, "+") : null),
     pinBar,
     list,
@@ -2788,7 +2793,7 @@ export async function viewNas() {
 export const appLink = (hash) => (NATIVE && server.url ? server.url + "/" : location.href.split("#")[0]) + hash;
 
 export async function qrBox(text, label = "") {
-  const qrcode = (await import("./qrcode.js?v=1797568691")).default;
+  const qrcode = (await import("./qrcode.js?v=1797570148")).default;
   const q = qrcode(0, "M"); q.addData(text); q.make();
   const box = h("div", { class: "qr", role: "img", "aria-label": label || "QR code" });
   box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
