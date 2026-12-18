@@ -126,6 +126,41 @@ function payEditSheet(s, after) {
   const close = sheet(h("h2", {}, "Où envoyer l'argent"), h("p", { class: "muted small" }, "Un lien Revolut (gratuit entre membres Revolut) et/ou l'IBAN du compte de l'épargne. Seules les personnes de cette épargne les voient."), ...f.els, go);
 }
 
+function statementButton(s, after) {
+  const file = h("input", { type: "file", accept: ".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel", hidden: true });
+  const btn = h("button", { class: "btn sec", onclick: () => file.click() }, "📄 Importer mon relevé Revolut");
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = "";
+    if (!f) return;
+    btn.disabled = true; btn.textContent = "Lecture du relevé…";
+    try {
+      const fd = new FormData(); fd.append("file", f, f.name);
+      const r = await api.form(`/api/savings/${s.id}/statement`, fd);
+      after(r); importResult(r);
+    } catch (e) { toast(e.message); }
+    btn.disabled = false; btn.textContent = "📄 Importer mon relevé Revolut";
+  };
+  return h("div", { class: "svimp" }, btn, file,
+    h("details", { class: "muted small" }, h("summary", {}, "Comment exporter le relevé ?"),
+      h("ol", {}, h("li", {}, "Dans Revolut, ouvrez le compte (ou la poche) où arrive l'argent."),
+        h("li", {}, "Touchez « … » puis « Relevé »."), h("li", {}, "Choisissez le format Excel (CSV) et la période, puis « Partager »."),
+        h("li", {}, "Enregistrez-le dans Fichiers, puis touchez le bouton ci-dessus et choisissez-le.")),
+      "MemoDoc reconnaît chaque personne par son prénom ou par sa référence MEMODOC, confirme les versements déclarés, ajoute ceux qui manquent, et ne compte jamais deux fois la même ligne."));
+}
+
+function importResult(r) {
+  const i = r.import, cur = r.currency;
+  const line = (x) => h("div", { class: "svrow" }, h("span", {}, x.name || x.desc), h("b", { style: "margin-left:auto" }, money(x.amount, cur)));
+  const nothing = !i.confirmed.length && !i.added.length;
+  if (!nothing) celebrate();
+  sheet(h("h2", {}, nothing ? "Rien de nouveau" : "Relevé lu ✓"),
+    h("p", { class: "muted small" }, `${i.rows} entrée${i.rows > 1 ? "s" : ""} d'argent dans le relevé${i.already ? `, dont ${i.already} déjà comptée${i.already > 1 ? "s" : ""}` : ""}.`),
+    i.confirmed.length ? [h("h3", {}, `✓ ${i.confirmed.length} versement${i.confirmed.length > 1 ? "s" : ""} confirmé${i.confirmed.length > 1 ? "s" : ""}`), h("div", { class: "card svpeople" }, i.confirmed.map(line))] : null,
+    i.added.length ? [h("h3", {}, `＋ ${i.added.length} versement${i.added.length > 1 ? "s" : ""} ajouté${i.added.length > 1 ? "s" : ""}`), h("div", { class: "card svpeople" }, i.added.map(line))] : null,
+    i.unknown.length ? [h("h3", {}, "❔ Pas reconnus"), h("p", { class: "muted small", style: "margin:0" }, "Ces entrées ne correspondent à personne de l'épargne (autre argent reçu, ou nom différent). Rien n'a été compté."),
+      h("div", { class: "card svpeople" }, i.unknown.map(line))] : null);
+}
+
 function celebrate() {
   const box = h("div", { class: "svconf" });
   for (let i = 0; i < 18; i++) box.append(h("i", { style: `left:${10 + Math.random() * 80}%;animation-delay:${Math.random() * 0.25}s;background:hsl(${Math.random() * 360} 80% 60%)` }));
@@ -156,6 +191,7 @@ export async function viewSaving(id) {
           : h("b", {}, "✓ Vous êtes à jour. Merci !"),
         h("div", { class: "muted small" }, `Vous avez versé ${money(s.mine, s.currency)} en tout.`)) : null,
       open && !helpMine ? payCard(s) : null,
+      open && owner ? statementButton(s, draw) : null,
       open && owner ? h("button", { class: "linkbtn", onclick: () => payEditSheet(s, draw) }, s.pay_link || s.iban ? "✏️ Modifier où envoyer l'argent" : "💳 Ajouter un lien Revolut ou un IBAN") : null,
       open && !helpMine ? h("div", { class: "svact" },
         h("button", { class: "btn", onclick: () => moveSheet(s, draw) }, s.kind === "help" ? "💚 Participer" : "💶 J'ai versé"),

@@ -734,6 +734,32 @@ export async function handle(method, url, body) {
       for (const x of aud(s)) if (x !== me) notify(x, "saving", kind === "help" ? `${name(me)} demande de l'aide : « ${s.title} »` : `${name(me)} a créé une épargne : « ${s.title} »`, `#/epargne/${s.id}`);
       save(); return out(s, true);
     }
+    if (R(/^\/api\/savings\/(\d+)\/statement$/)) {
+      const s = get(Number(m[1])); if (s.created_by !== me) fail(403, "Seule la personne qui gère l'épargne peut envoyer le relevé.");
+      const text = (await body.get("file").text()).replace(/^\uFEFF/, "");
+      const lines = text.split(/\r?\n/).filter(Boolean); const d = lines[0].split(";").length > lines[0].split(",").length ? ";" : ",";
+      const plain = (t) => (t || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, "");
+      const head = lines[0].split(d).map(plain);
+      const ci = (...n) => head.findIndex((h) => n.some((x) => h.startsWith(x)));
+      const ca = ci("amount", "montant"), cd = ci("description", "libelle"), cs = ci("state", "etat");
+      if (ca < 0 || cd < 0) fail(400, "Ce fichier ne ressemble pas à un relevé Revolut (il manque les colonnes Montant et Description). Exportez-le en Excel/CSV.");
+      s.bank ||= [];
+      const ppl = (s.people.length ? s.people : [...accs]).filter((x) => s.kind !== "help" || x !== s.created_by);
+      const imp = { rows: 0, confirmed: [], added: [], unknown: [], already: 0 };
+      for (const ln of lines.slice(1)) {
+        const r = ln.split(d); const amt = Number((r[ca] || "").replace(/\s/g, "").replace(",", "."));
+        if (!(amt > 0)) continue; if (cs >= 0 && !["completed", "termine", ""].includes(plain(r[cs]))) continue;
+        imp.rows++; if (s.bank.includes(ln)) { imp.already++; continue; }
+        const words = plain(r[cd]).split(" ");
+        const hit = ppl.map((x) => [x, words.indexOf(plain(name(x)))]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1])[0];
+        if (!hit) { imp.unknown.push({ desc: r[cd], amount: amt }); continue; }
+        const mid = hit[0]; const p0 = db.savings_moves.find((x) => x.saving_id === s.id && x.member_id === mid && !x.confirmed && x.amount === amt);
+        if (p0) { p0.confirmed = true; imp.confirmed.push({ name: name(mid), amount: amt }); }
+        else { db.savings_moves.push({ id: nextId("savings_moves"), saving_id: s.id, member_id: mid, amount: amt, note: "Relevé Revolut", at: nowS(), confirmed: true }); imp.added.push({ name: name(mid), amount: amt }); }
+        s.bank.push(ln);
+      }
+      save(); return { ...out(s, true), import: imp };
+    }
     if (R(/^\/api\/savings\/(\d+)\/moves\/(\d+)\/confirm$/)) {
       const s = get(Number(m[1])); if (s.created_by !== me) fail(403, "Seule la personne qui gère l'épargne peut confirmer.");
       const x = db.savings_moves.find((y) => y.id === Number(m[2]) && y.saving_id === s.id); if (!x) fail(404, "Versement introuvable.");
