@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797561685";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797561685";
-import { makeSeedPages, SEED } from "./seed.js?v=1797561685";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797562388";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797562388";
+import { makeSeedPages, SEED } from "./seed.js?v=1797562388";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -683,7 +683,7 @@ export async function handle(method, url, body) {
       const others = [...accs].filter((x) => x !== me);
       const ym = new Date().toISOString().slice(0, 7);
       db.savings = [
-        { id: 1, kind: "monthly", title: "Voyage en famille", note: "Chacun met 100 € de côté. Dans un an, on part tous ensemble !", emoji: "✈️", currency: "EUR", target: 0, monthly: 100, months: 12, start_month: ym, deadline: "", for_member: null, created_by: me, status: "open", created_at: nowS(), people: [] },
+        { id: 1, kind: "monthly", title: "Voyage en famille", note: "Chacun met 100 € de côté. Dans un an, on part tous ensemble !", emoji: "✈️", currency: "EUR", target: 0, monthly: 100, months: 12, start_month: ym, deadline: "", for_member: null, created_by: me, status: "open", created_at: nowS(), people: [], pay_link: "https://revolut.me/", iban: "FR7630006000011234567890189", holder: "Famille (démo)" },
         { id: 2, kind: "goal", title: "Naissance du bébé", note: "Pour la poussette, le lit et les premiers mois.", emoji: "👶", currency: "EUR", target: 800, monthly: 0, months: 0, start_month: "", deadline: "", for_member: others[0] || null, created_by: others[1] || me, status: "open", created_at: nowS(), people: [] },
         { id: 3, kind: "help", title: "Réparer la voiture", note: "Le garage m'a annoncé 450 €. Si quelqu'un peut aider un peu, merci beaucoup.", emoji: "🚗", currency: "EUR", target: 450, monthly: 0, months: 0, start_month: "", deadline: "", for_member: others[0] || me, created_by: others[0] || me, status: "open", created_at: nowS(), people: [] },
       ];
@@ -706,11 +706,14 @@ export async function handle(method, url, body) {
       const due = s.monthly * el;
       const o = { ...s, people: s.people, everyone: !s.people.length, target, total, mine: by[me] || 0, is_owner: s.created_by === me, by_name: name(s.created_by),
         for_name: s.for_member ? name(s.for_member) : "", count: new Set(mv.filter((x) => x.amount > 0).map((x) => x.member_id)).size, replies: mv.length,
+        pay_link: s.pay_link || "", iban: s.iban || "", holder: s.holder || "",
+        my_ref: `MEMODOC ${s.id} ${name(me).normalize("NFD").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 10)}`,
+        confirmed: mv.filter((x) => x.confirmed).reduce((a, x) => a + x.amount, 0),
         month_index: el, my_due: s.kind === "monthly" ? Math.max(0, due - (by[me] || 0)) : 0 };
       if (full) {
         let ppl = s.people.length ? s.people : [...accs].sort((a, b) => a - b);
         if (s.kind === "help") ppl = ppl.filter((x) => x !== s.created_by);
-        o.moves = mv.map((x) => ({ id: x.id, member_id: x.member_id, name: name(x.member_id), amount: x.amount, note: x.note, at: x.at, mine: x.member_id === me }));
+        o.moves = mv.map((x) => ({ id: x.id, member_id: x.member_id, name: name(x.member_id), amount: x.amount, note: x.note, at: x.at, mine: x.member_id === me, confirmed: !!x.confirmed }));
         o.members = ppl.map((x) => ({ member_id: x, name: name(x), paid: by[x] || 0, late: s.kind === "monthly" && (by[x] || 0) < due }));
       }
       return o;
@@ -726,10 +729,15 @@ export async function handle(method, url, body) {
       const people = (body.people || []).length ? [...new Set([...body.people, me])] : [];
       const s = { id: nextId("savings"), kind, title: body.title.trim(), note: (body.note || "").trim(), emoji: body.emoji || "", currency: body.currency || "EUR", target: body.target || 0,
         monthly: body.monthly || 0, months: kind === "monthly" ? body.months || 0 : 0, start_month: kind === "monthly" ? ym : "", deadline: body.deadline || "",
-        for_member: body.for_member || (kind === "help" ? me : null), created_by: me, status: "open", created_at: nowS(), people };
+        for_member: body.for_member || (kind === "help" ? me : null), created_by: me, pay_link: body.pay_link ? (body.pay_link.startsWith("http") ? body.pay_link : "https://" + body.pay_link) : "", iban: (body.iban || "").replace(/\s/g, "").toUpperCase(), holder: body.holder || "", status: "open", created_at: nowS(), people };
       db.savings.push(s);
       for (const x of aud(s)) if (x !== me) notify(x, "saving", kind === "help" ? `${name(me)} demande de l'aide : « ${s.title} »` : `${name(me)} a créé une épargne : « ${s.title} »`, `#/epargne/${s.id}`);
       save(); return out(s, true);
+    }
+    if (R(/^\/api\/savings\/(\d+)\/moves\/(\d+)\/confirm$/)) {
+      const s = get(Number(m[1])); if (s.created_by !== me) fail(403, "Seule la personne qui gère l'épargne peut confirmer.");
+      const x = db.savings_moves.find((y) => y.id === Number(m[2]) && y.saving_id === s.id); if (!x) fail(404, "Versement introuvable.");
+      x.confirmed = !x.confirmed; save(); return out(s, true);
     }
     if (R(/^\/api\/savings\/(\d+)\/moves\/(\d+)$/) && method === "DELETE") {
       const s = get(Number(m[1])); const x = db.savings_moves.find((y) => y.id === Number(m[2]) && y.saving_id === s.id);
@@ -750,7 +758,9 @@ export async function handle(method, url, body) {
       if (method === "GET") return out(s, true);
       if (s.created_by !== me) fail(403, "Seule la personne qui l'a créée peut la modifier.");
       if (method === "DELETE") { db.savings = db.savings.filter((x) => x !== s); save(); return { ok: true }; }
-      for (const k of ["title", "note", "target", "deadline", "status"]) if (body[k] !== undefined && body[k] !== null) s[k] = body[k];
+      if (body.iban !== undefined && body.iban !== null) body.iban = body.iban.replace(/\s/g, "").toUpperCase();
+      if (body.pay_link && !body.pay_link.startsWith("http")) body.pay_link = "https://" + body.pay_link;
+      for (const k of ["title", "note", "target", "deadline", "status", "pay_link", "iban", "holder"]) if (body[k] !== undefined && body[k] !== null) s[k] = body[k];
       save(); return out(s, true);
     }
   }

@@ -1,8 +1,8 @@
 // Épargne familiale : cagnottes, épargne de chaque mois, demandes d'aide.
 // MemoDoc ne fait pas circuler l'argent : chacun note ce qu'il a versé, et toute la famille voit où on en est.
-import { api } from "./api.js?v=1797561685";
-import { ask, frDate, h, initials, sheet, toast } from "./ui.js?v=1797561685";
-import { state, loadMembers } from "./views.js?v=1797561685";
+import { api } from "./api.js?v=1797562388";
+import { ask, frDate, h, initials, sheet, toast } from "./ui.js?v=1797562388";
+import { state, loadMembers } from "./views.js?v=1797562388";
 
 const KIND = {
   goal: { ic: "🎯", name: "Rassembler une somme", hint: "Pour une naissance, un mariage, une maison, un cadeau…" },
@@ -91,6 +91,41 @@ function moveSheet(s, after, { wordOnly = false } = {}) {
   setTimeout(() => (wordOnly ? note : amount).focus(), 250);
 }
 
+async function copy(txt, what) {
+  try { await navigator.clipboard.writeText(txt); toast(`${what} copié`); } catch { toast(txt); }
+}
+
+function payCard(s) {
+  if (!s.pay_link && !s.iban) return null;
+  const amt = s.kind === "monthly" && s.my_due ? s.my_due : 0;
+  return h("div", { class: "card svpay" },
+    h("b", {}, "💳 Comment verser"),
+    s.pay_link ? h("a", { class: "btn", href: s.pay_link, target: "_blank", rel: "noopener" },
+      /revolut/i.test(s.pay_link) ? "Payer avec Revolut" : "Ouvrir le lien de paiement", amt ? ` · ${money(amt, s.currency)}` : "") : null,
+    s.iban ? h("div", { class: "svrib" },
+      h("div", {}, h("small", { class: "muted" }, `Virement${s.holder ? " à " + s.holder : ""}`), h("b", {}, s.iban.replace(/(.{4})/g, "$1 ").trim())),
+      h("button", { class: "chip", type: "button", onclick: () => copy(s.iban, "IBAN") }, "Copier")) : null,
+    h("div", { class: "svrib" },
+      h("div", {}, h("small", { class: "muted" }, "Référence à mettre dans le virement"), h("b", {}, s.my_ref)),
+      h("button", { class: "chip", type: "button", onclick: () => copy(s.my_ref, "Référence") }, "Copier")),
+    h("p", { class: "muted small", style: "margin:6px 0 0" }, "Après le virement, appuyez sur « J'ai versé ». La personne qui gère le compte confirme quand l'argent est arrivé."));
+}
+
+function payFields(v = {}) {
+  const link = h("input", { class: "field", placeholder: "Lien Revolut, ex. revolut.me/famille (facultatif)", value: v.pay_link || "", inputmode: "url", autocapitalize: "off" });
+  const iban = h("input", { class: "field", placeholder: "IBAN du compte (facultatif)", value: v.iban || "", autocapitalize: "characters", style: "margin-top:8px" });
+  const holder = h("input", { class: "field", placeholder: "Au nom de (facultatif)", value: v.holder || "", style: "margin-top:8px" });
+  return { els: [link, iban, holder], val: () => ({ pay_link: link.value.trim(), iban: iban.value.trim(), holder: holder.value.trim() }) };
+}
+
+function payEditSheet(s, after) {
+  const f = payFields(s);
+  const go = h("button", { class: "btn", onclick: async () => {
+    try { after(await api.patch(`/api/savings/${s.id}`, f.val())); close(); toast("Enregistré"); } catch (e) { toast(e.message); }
+  } }, "Enregistrer");
+  const close = sheet(h("h2", {}, "Où envoyer l'argent"), h("p", { class: "muted small" }, "Un lien Revolut (gratuit entre membres Revolut) et/ou l'IBAN du compte de l'épargne. Seules les personnes de cette épargne les voient."), ...f.els, go);
+}
+
 function celebrate() {
   const box = h("div", { class: "svconf" });
   for (let i = 0; i < 18; i++) box.append(h("i", { style: `left:${10 + Math.random() * 80}%;animation-delay:${Math.random() * 0.25}s;background:hsl(${Math.random() * 360} 80% 60%)` }));
@@ -112,6 +147,7 @@ export async function viewSaving(id) {
         h("h2", {}, s.title),
         h("p", { class: "muted", style: "margin:2px 0 8px" }, subtitle(s)),
         h("div", { class: "svbig" }, money(s.total, s.currency), s.target ? h("small", {}, ` / ${money(s.target, s.currency)}`) : null),
+        s.total && s.confirmed < s.total ? h("div", { class: "muted small" }, `dont ${money(s.confirmed, s.currency)} confirmés sur le compte`) : null,
         s.target ? h("div", { class: "muted small" }, p >= 100 ? "Objectif atteint 🎉" : `Il manque ${money(Math.max(0, s.target - s.total), s.currency)} · ${p} %`) : null,
         bar(s)),
       s.note ? h("div", { class: "hint" }, s.note) : null,
@@ -119,6 +155,8 @@ export async function viewSaving(id) {
         s.my_due ? [h("b", {}, `Ce mois-ci, il vous reste ${money(s.my_due, s.currency)} à mettre de côté.`)]
           : h("b", {}, "✓ Vous êtes à jour. Merci !"),
         h("div", { class: "muted small" }, `Vous avez versé ${money(s.mine, s.currency)} en tout.`)) : null,
+      open && !helpMine ? payCard(s) : null,
+      open && owner ? h("button", { class: "linkbtn", onclick: () => payEditSheet(s, draw) }, s.pay_link || s.iban ? "✏️ Modifier où envoyer l'argent" : "💳 Ajouter un lien Revolut ou un IBAN") : null,
       open && !helpMine ? h("div", { class: "svact" },
         h("button", { class: "btn", onclick: () => moveSheet(s, draw) }, s.kind === "help" ? "💚 Participer" : "💶 J'ai versé"),
         s.kind === "help" ? h("button", { class: "btn ghost", onclick: () => moveSheet(s, draw, { wordOnly: true }) }, "💬 Répondre un mot") : null) : null,
@@ -133,8 +171,12 @@ export async function viewSaving(id) {
         h("b", { style: "margin-left:auto" }, m.paid ? money(m.paid, s.currency) : "—")))),
       s.moves.length ? [h("h2", {}, "Historique"), h("div", { class: "card svpeople" }, s.moves.map((m) => h("div", { class: "svrow" }, dot(m.member_id, m.name),
         h("div", { class: "svmv" }, h("span", {}, h("b", {}, m.name), m.amount ? ` a versé ${money(m.amount, s.currency)}` : " a répondu"),
-          m.note ? h("small", {}, `« ${m.note} »`) : null, h("small", { class: "muted" }, frDate(m.at.slice(0, 10)))),
-        m.mine && open ? h("button", { class: "linkbtn", style: "margin-left:auto", "aria-label": "Retirer", onclick: async () => {
+          m.note ? h("small", {}, `« ${m.note} »`) : null, h("small", { class: "muted" }, frDate(m.at.slice(0, 10)),
+            m.amount ? (m.confirmed ? h("span", { class: "svok" }, " · ✓ arrivé sur le compte") : h("span", {}, " · en attente de confirmation")) : null)),
+        owner && m.amount ? h("button", { class: `chip ${m.confirmed ? "on" : ""}`, style: "margin-left:auto", onclick: async () => {
+          try { draw(await api.post(`/api/savings/${s.id}/moves/${m.id}/confirm`, {})); } catch (e) { toast(e.message); }
+        } }, m.confirmed ? "✓ Arrivé" : "Confirmer") : null,
+        m.mine && open && !m.confirmed && !owner ? h("button", { class: "linkbtn", style: "margin-left:auto", "aria-label": "Retirer", onclick: async () => {
           if (!(await ask("Retirer cette ligne ?", "Retirer"))) return;
           try { draw(await api.del(`/api/savings/${s.id}/moves/${m.id}`)); } catch (e) { toast(e.message); }
         } }, "✕") : null)))] : null,
@@ -156,6 +198,7 @@ export async function viewNewSaving(kind0 = "") {
   const v = { emoji: "", people: new Set(), everyone: true, currency: localStorage.getItem("miff-cur") || "EUR" };
   const accounts = state.members.filter((m) => m.has_account && m.id !== me);
   const draw = () => {
+    const pay = payFields();
     const title = h("input", { class: "field", placeholder: kind === "help" ? "Ex. Réparer la voiture" : kind === "monthly" ? "Ex. Voyage en famille" : "Ex. Naissance de Lina", maxlength: 80 });
     const emojiBtn = h("span", { class: "svpick" }, v.emoji || KIND[kind].ic);
     const target = h("input", { class: "field", type: "number", inputmode: "decimal", min: "0", placeholder: "Somme à rassembler" });
@@ -183,7 +226,7 @@ export async function viewNewSaving(kind0 = "") {
       try {
         const s = await api.post("/api/savings", { kind, title: title.value, note: note.value, emoji: v.emoji, currency: cur.value,
           target: Number(target.value || 0), monthly: Number(monthly.value || 0), months: Number(months.value || 0), deadline: deadline.value,
-          for_member: forM.value ? Number(forM.value) : null, people: v.everyone ? [] : [...v.people] });
+          for_member: forM.value ? Number(forM.value) : null, people: v.everyone ? [] : [...v.people], ...pay.val() });
         toast(kind === "help" ? "Demande envoyée à la famille" : "Épargne créée"); celebrate();
         location.hash = `#/epargne/${s.id}`;
       } catch (err) { toast(err.message); go.disabled = false; }
@@ -206,6 +249,9 @@ export async function viewNewSaving(kind0 = "") {
       kind === "goal" ? [h("label", { class: "lbl" }, "Pour qui ? (facultatif)"), forM] : null,
       h("label", { class: "lbl" }, kind === "help" ? "Qui reçoit ma demande ?" : "Qui participe ?"), whoBox,
       h("label", { class: "lbl" }, "Message"), note,
+      h("label", { class: "lbl" }, kind === "help" ? "Où recevoir l'argent ? (facultatif)" : "Où envoyer l'argent ? (facultatif)"),
+      h("p", { class: "muted small", style: "margin:0 0 8px" }, "Un lien Revolut est gratuit entre membres Revolut. Un virement sur l'IBAN est gratuit en euros dans la zone SEPA."),
+      ...pay.els,
       go);
     root.replaceChildren(form);
   };
