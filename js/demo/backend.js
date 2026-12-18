@@ -1,8 +1,8 @@
 // Version de démonstration : le « serveur » MemoDoc tourne dans le navigateur.
 // Les données restent dans ce navigateur (localStorage + IndexedDB). Aucun envoi sur Internet.
-import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797563198";
-import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797563198";
-import { makeSeedPages, SEED } from "./seed.js?v=1797563198";
+import { analyze, norm, TYPE_LABELS } from "./recognize.js?v=1797568691";
+import { detectQuad, loadBitmap, processImage } from "./image.js?v=1797568691";
+import { makeSeedPages, SEED } from "./seed.js?v=1797568691";
 
 const KEY = "miff-demo-db-v9", SESSION = "miff-demo-user";
 
@@ -679,70 +679,114 @@ export async function handle(method, url, body) {
   if (path.startsWith("/api/savings")) {
     const me = user.member_id;
     const name = (id) => db.members.find((x) => x.id === id)?.first_name || "?";
-    if (!db.savings) {
+    const admin = !!user.is_admin;
+    if (!db.savings || !db.savings_v2) {
       const others = [...accs].filter((x) => x !== me);
       const ym = new Date().toISOString().slice(0, 7);
+      const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString().slice(0, 19).replace("T", " ");
+      db.savings_v2 = true;
       db.savings = [
-        { id: 1, kind: "monthly", title: "Voyage en famille", note: "Chacun met 100 € de côté. Dans un an, on part tous ensemble !", emoji: "✈️", currency: "EUR", target: 0, monthly: 100, months: 12, start_month: ym, deadline: "", for_member: null, created_by: me, status: "open", created_at: nowS(), people: [], pay_link: "https://revolut.me/", iban: "FR7630006000011234567890189", holder: "Famille (démo)" },
-        { id: 2, kind: "goal", title: "Naissance du bébé", note: "Pour la poussette, le lit et les premiers mois.", emoji: "👶", currency: "EUR", target: 800, monthly: 0, months: 0, start_month: "", deadline: "", for_member: others[0] || null, created_by: others[1] || me, status: "open", created_at: nowS(), people: [] },
-        { id: 3, kind: "help", title: "Réparer la voiture", note: "Le garage m'a annoncé 450 €. Si quelqu'un peut aider un peu, merci beaucoup.", emoji: "🚗", currency: "EUR", target: 450, monthly: 0, months: 0, start_month: "", deadline: "", for_member: others[0] || me, created_by: others[0] || me, status: "open", created_at: nowS(), people: [] },
+        { id: 1, kind: "monthly", title: "Voyage en famille", note: "Chacun met 100 € de côté. Dans un an, on part tous ensemble !", emoji: "✈️", currency: "EUR", target: 0, monthly: 100, months: 12, start_month: ym, deadline: "", for_member: null, created_by: me, status: "open", created_at: nowS(), people: [], scope: "all", scope_ref: null,
+          pay_link: "", iban: "FR7630006000011234567890189", holder: "Famille (démo)", mail: { address: "famille.demo@gmail.com", filter: "", last_check: ago(0.05), error: "" }, bank_balance: 185, bank_balance_at: ago(9),
+          pending: [{ id: 1, label: "VIR SEPA M K SAIDI", amount: 100, at: ago(2) }] },
+        { id: 2, kind: "goal", title: "Naissance du bébé", note: "Pour la poussette, le lit et les premiers mois.", emoji: "👶", currency: "EUR", target: 800, monthly: 0, months: 0, start_month: "", deadline: "", for_member: others[0] || null, created_by: others[1] || me, status: "open", created_at: nowS(), people: [], scope: "branch", scope_ref: others[0] || me, pending: [] },
+        { id: 3, kind: "help", title: "Réparer la voiture", note: "Le garage m'a annoncé 450 €. Si quelqu'un peut aider un peu, merci beaucoup.", emoji: "🚗", currency: "EUR", target: 450, monthly: 0, months: 0, start_month: "", deadline: "", for_member: others[0] || me, created_by: others[0] || me, status: "open", created_at: nowS(), people: [], scope: "all", pending: [] },
       ];
       db.savings_moves = [
-        { id: 1, saving_id: 1, member_id: others[0] || me, amount: 100, note: "virement", at: nowS() },
-        { id: 2, saving_id: 2, member_id: others[1] || me, amount: 200, note: "", at: nowS() },
-        { id: 3, saving_id: 2, member_id: others[2] || me, amount: 150, note: "espèces", at: nowS() },
-        { id: 4, saving_id: 3, member_id: others[1] || me, amount: 100, note: "Courage !", at: nowS() },
+        { id: 1, saving_id: 1, member_id: others[0] || me, amount: 100, note: "Virement reçu", at: ago(30), confirmed: true, source: "bank", kind: "in" },
+        { id: 2, saving_id: 1, member_id: me, amount: 100, note: "Virement reçu", at: ago(20), confirmed: true, source: "bank", kind: "in" },
+        { id: 3, saving_id: 1, member_id: me, amount: 15, note: "Frais de réservation", at: ago(10), confirmed: true, source: "bank", kind: "out" },
+        { id: 4, saving_id: 2, member_id: others[1] || me, amount: 200, note: "", at: nowS(), kind: "in" },
+        { id: 5, saving_id: 2, member_id: others[2] || me, amount: 150, note: "espèces", at: nowS(), kind: "in" },
+        { id: 6, saving_id: 3, member_id: others[1] || me, amount: 100, note: "Courage !", at: nowS(), kind: "in" },
       ];
     }
-    const aud = (s) => new Set([...(s.people.length ? s.people : accs), s.created_by]);
+    const grp = (s) => db.chatgroups.find((g) => g.id === s.scope_ref);
+    const label = (s) => s.scope === "group" ? grp(s)?.name || "Groupe" : s.scope === "branch" ? `Famille de ${name(s.scope_ref)}` : s.scope === "people" ? "Personnes choisies" : "Toute la famille";
+    const aud = (s) => new Set([...(s.scope === "group" ? (grp(s)?.member_ids || []).filter((x) => accs.has(x)) : s.people.length ? s.people : accs), s.created_by]);
+    const manage = (s) => s.created_by === me || (admin && s.kind !== "help");
     const out = (s, full) => {
       const mv = db.savings_moves.filter((x) => x.saving_id === s.id).sort((a, b) => b.id - a.id);
-      const by = {}; for (const x of mv) by[x.member_id] = (by[x.member_id] || 0) + x.amount;
-      const total = mv.reduce((a, x) => a + x.amount, 0);
+      const ins = mv.filter((x) => x.kind !== "out"), outs = mv.filter((x) => x.kind === "out");
+      const by = {}; for (const x of ins) by[x.member_id] = (by[x.member_id] || 0) + x.amount;
+      const paid_in = ins.reduce((a, x) => a + x.amount, 0), spent = outs.reduce((a, x) => a + x.amount, 0);
       let target = s.target;
       if (s.kind === "monthly" && !target && s.months) target = s.monthly * s.months * Math.max(1, s.people.length || accs.size);
       let el = 0;
       if (s.kind === "monthly" && s.start_month) { const [y, m] = s.start_month.split("-").map(Number); const t = new Date(); el = Math.max(0, Math.min((t.getFullYear() - y) * 12 + t.getMonth() + 1 - m + 1, s.months || 999)); }
-      const due = s.monthly * el;
-      const o = { ...s, people: s.people, everyone: !s.people.length, target, total, mine: by[me] || 0, is_owner: s.created_by === me, by_name: name(s.created_by),
-        for_name: s.for_member ? name(s.for_member) : "", count: new Set(mv.filter((x) => x.amount > 0).map((x) => x.member_id)).size, replies: mv.length,
-        pay_link: s.pay_link || "", iban: s.iban || "", holder: s.holder || "",
+      const due = s.monthly * el, can = manage(s), mail = s.mail || {};
+      const o = { ...s, target, total: paid_in - spent, paid_in, spent, mine: by[me] || 0, is_owner: can, is_creator: s.created_by === me, by_name: name(s.created_by),
+        for_name: s.for_member ? name(s.for_member) : "", count: new Set(ins.filter((x) => x.amount > 0).map((x) => x.member_id)).size, replies: ins.length,
+        scope: s.scope || "all", scope_label: label(s), pay_link: s.pay_link || "", iban: s.iban || "", holder: s.holder || "",
         my_ref: `MEMODOC ${s.id} ${name(me).normalize("NFD").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 10)}`,
-        confirmed: mv.filter((x) => x.confirmed).reduce((a, x) => a + x.amount, 0),
-        month_index: el, my_due: s.kind === "monthly" ? Math.max(0, due - (by[me] || 0)) : 0 };
+        confirmed: ins.filter((x) => x.confirmed).reduce((a, x) => a + x.amount, 0), bank_balance: s.bank_balance ?? null, bank_balance_at: s.bank_balance_at || "",
+        mail: { connected: !!mail.address, address: can ? mail.address || "" : "", filter: can ? mail.filter || "" : "", last_check: mail.last_check || "", error: can ? mail.error || "" : "" },
+        to_check: can ? (s.pending || []).length : 0, month_index: el, my_due: s.kind === "monthly" ? Math.max(0, due - (by[me] || 0)) : 0 };
+      delete o.people;
       if (full) {
         let ppl = s.people.length ? s.people : [...accs].sort((a, b) => a - b);
         if (s.kind === "help") ppl = ppl.filter((x) => x !== s.created_by);
-        o.moves = mv.map((x) => ({ id: x.id, member_id: x.member_id, name: name(x.member_id), amount: x.amount, note: x.note, at: x.at, mine: x.member_id === me, confirmed: !!x.confirmed }));
+        o.moves = mv.map((x) => ({ id: x.id, member_id: x.member_id, name: name(x.member_id), amount: x.amount, kind: x.kind || "in", source: x.source || "member", note: x.note, at: x.at, mine: x.member_id === me, confirmed: !!x.confirmed }));
         o.members = ppl.map((x) => ({ member_id: x, name: name(x), paid: by[x] || 0, late: s.kind === "monthly" && (by[x] || 0) < due }));
-      }
+        o.pending = can ? s.pending || [] : [];
+      } else delete o.pending;
       return o;
     };
     const get = (id) => { const s = db.savings.find((x) => x.id === id); if (!s || !aud(s).has(me)) fail(404, "Épargne introuvable."); return s; };
+    const mng = (id) => { const s = get(id); if (!manage(s)) fail(403, "Seuls les chefs de famille (ou la personne qui l'a créée) peuvent faire ça."); return s; };
+    const move = (o) => { db.savings_moves.push({ id: nextId("savings_moves"), at: nowS(), kind: "in", source: "member", confirmed: false, note: "", ...o }); };
+    if (path === "/api/savings-scopes") return { can_create: admin, groups: (db.chatgroups || []).filter((g) => (g.member_ids || []).includes(me)).map((g) => ({ id: g.id, name: g.name })) };
     if (path === "/api/savings" && method === "GET") { save(); return db.savings.filter((s) => aud(s).has(me)).sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || b.id - a.id).map((s) => out(s)); }
     if (path === "/api/savings" && method === "POST") {
       const kind = ["goal", "monthly", "help"].includes(body.kind) ? body.kind : "goal";
+      if (kind !== "help" && !admin) fail(403, "Seuls les chefs de famille créent les épargnes. Vous pouvez demander de l'aide.");
       if (!String(body.title || "").trim()) fail(400, "Donnez un nom.");
       if (kind === "monthly" && !(body.monthly > 0)) fail(400, "Indiquez combien chacun met de côté chaque mois.");
       if (kind !== "monthly" && !(body.target > 0)) fail(400, kind === "help" ? "Indiquez la somme dont vous avez besoin." : "Indiquez la somme à rassembler.");
       const ym = new Date().toISOString().slice(0, 7);
-      const people = (body.people || []).length ? [...new Set([...body.people, me])] : [];
+      const scope = ["all", "group", "branch", "people"].includes(body.scope) ? body.scope : "all";
+      const people = scope === "people" ? [...new Set([...(body.people || []), me])] : [];
+      if (scope === "people" && people.length < 2) fail(400, "Choisissez au moins une personne.");
       const s = { id: nextId("savings"), kind, title: body.title.trim(), note: (body.note || "").trim(), emoji: body.emoji || "", currency: body.currency || "EUR", target: body.target || 0,
         monthly: body.monthly || 0, months: kind === "monthly" ? body.months || 0 : 0, start_month: kind === "monthly" ? ym : "", deadline: body.deadline || "",
-        for_member: body.for_member || (kind === "help" ? me : null), created_by: me, pay_link: body.pay_link ? (body.pay_link.startsWith("http") ? body.pay_link : "https://" + body.pay_link) : "", iban: (body.iban || "").replace(/\s/g, "").toUpperCase(), holder: body.holder || "", status: "open", created_at: nowS(), people };
+        for_member: body.for_member || (kind === "help" ? me : null), created_by: me, scope, scope_ref: body.scope_ref || null, pay_link: body.pay_link ? (body.pay_link.startsWith("http") ? body.pay_link : "https://" + body.pay_link) : "",
+        iban: (body.iban || "").replace(/\s/g, "").toUpperCase(), holder: body.holder || "", status: "open", created_at: nowS(), people, pending: [] };
       db.savings.push(s);
       for (const x of aud(s)) if (x !== me) notify(x, "saving", kind === "help" ? `${name(me)} demande de l'aide : « ${s.title} »` : `${name(me)} a créé une épargne : « ${s.title} »`, `#/epargne/${s.id}`);
       save(); return out(s, true);
     }
+    if (R(/^\/api\/savings\/(\d+)\/mailbox\/check$/)) { const s = mng(Number(m[1])); s.mail.last_check = nowS(); save(); return { ...out(s, true), found: 0 }; }
+    if (R(/^\/api\/savings\/(\d+)\/mailbox$/)) {
+      const s = mng(Number(m[1]));
+      if (method === "DELETE") { s.mail = {}; save(); return out(s, true); }
+      if (!String(body.address || "").includes("@")) fail(400, "Adresse e-mail incorrecte.");
+      if (!body.password) fail(400, "Entrez le mot de passe d'application.");
+      s.mail = { address: body.address, filter: body.filter || "", last_check: "", error: "" }; save(); return out(s, true);
+    }
+    if (R(/^\/api\/savings\/(\d+)\/pending\/(\d+)$/)) {
+      const s = mng(Number(m[1])); const p = (s.pending || []).find((x) => x.id === Number(m[2])); if (!p) fail(404, "Introuvable.");
+      s.pending = s.pending.filter((x) => x !== p);
+      if (!body.ignore) {
+        move({ saving_id: s.id, member_id: body.member_id, amount: p.amount, note: "Virement reçu", confirmed: true, source: "bank" });
+        for (const x of aud(s)) notify(x, "saving", `💶 ${name(body.member_id)} a versé ${p.amount} € pour « ${s.title} »`, `#/epargne/${s.id}`);
+      }
+      save(); return out(s, true);
+    }
+    if (R(/^\/api\/savings\/(\d+)\/out$/)) {
+      const s = mng(Number(m[1])); const amount = Number(body.amount || 0); if (!(amount > 0)) fail(400, "Indiquez le montant.");
+      move({ saving_id: s.id, member_id: me, amount, note: (body.note || "").trim(), kind: "out", confirmed: true });
+      for (const x of aud(s)) if (x !== me) notify(x, "saving", `Dépense de ${amount} € sur « ${s.title} »`, `#/epargne/${s.id}`);
+      save(); return out(s, true);
+    }
     if (R(/^\/api\/savings\/(\d+)\/statement$/)) {
-      const s = get(Number(m[1])); if (s.created_by !== me) fail(403, "Seule la personne qui gère l'épargne peut envoyer le relevé.");
+      const s = mng(Number(m[1]));
       const text = (await body.get("file").text()).replace(/^\uFEFF/, "");
       const lines = text.split(/\r?\n/).filter(Boolean); const d = lines[0].split(";").length > lines[0].split(",").length ? ";" : ",";
       const plain = (t) => (t || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, "");
       const head = lines[0].split(d).map(plain);
       const ci = (...n) => head.findIndex((h) => n.some((x) => h.startsWith(x)));
       const ca = ci("amount", "montant"), cd = ci("description", "libelle"), cs = ci("state", "etat");
-      if (ca < 0 || cd < 0) fail(400, "Ce fichier ne ressemble pas à un relevé Revolut (il manque les colonnes Montant et Description). Exportez-le en Excel/CSV.");
+      if (ca < 0 || cd < 0) fail(400, "Ce fichier ne ressemble pas à un relevé bancaire (il manque les colonnes Montant et Libellé). Exportez-le en CSV.");
       s.bank ||= [];
       const ppl = (s.people.length ? s.people : [...accs]).filter((x) => s.kind !== "help" || x !== s.created_by);
       const imp = { rows: 0, confirmed: [], added: [], unknown: [], already: 0 };
@@ -755,19 +799,20 @@ export async function handle(method, url, body) {
         if (!hit) { imp.unknown.push({ desc: r[cd], amount: amt }); continue; }
         const mid = hit[0]; const p0 = db.savings_moves.find((x) => x.saving_id === s.id && x.member_id === mid && !x.confirmed && x.amount === amt);
         if (p0) { p0.confirmed = true; imp.confirmed.push({ name: name(mid), amount: amt }); }
-        else { db.savings_moves.push({ id: nextId("savings_moves"), saving_id: s.id, member_id: mid, amount: amt, note: "Relevé Revolut", at: nowS(), confirmed: true }); imp.added.push({ name: name(mid), amount: amt }); }
+        else { move({ saving_id: s.id, member_id: mid, amount: amt, note: "Relevé bancaire", confirmed: true, source: "statement" }); imp.added.push({ name: name(mid), amount: amt }); }
         s.bank.push(ln);
       }
       save(); return { ...out(s, true), import: imp };
     }
     if (R(/^\/api\/savings\/(\d+)\/moves\/(\d+)\/confirm$/)) {
-      const s = get(Number(m[1])); if (s.created_by !== me) fail(403, "Seule la personne qui gère l'épargne peut confirmer.");
+      const s = mng(Number(m[1]));
       const x = db.savings_moves.find((y) => y.id === Number(m[2]) && y.saving_id === s.id); if (!x) fail(404, "Versement introuvable.");
       x.confirmed = !x.confirmed; save(); return out(s, true);
     }
     if (R(/^\/api\/savings\/(\d+)\/moves\/(\d+)$/) && method === "DELETE") {
       const s = get(Number(m[1])); const x = db.savings_moves.find((y) => y.id === Number(m[2]) && y.saving_id === s.id);
-      if (!x || x.member_id !== me) fail(404, "Versement introuvable.");
+      if (!x || (x.member_id !== me && !manage(s))) fail(404, "Ligne introuvable.");
+      if (x.confirmed && !manage(s)) fail(400, "Ce versement a déjà été confirmé : demandez à la personne qui gère l'épargne.");
       db.savings_moves = db.savings_moves.filter((y) => y !== x); save(); return out(s, true);
     }
     if (R(/^\/api\/savings\/(\d+)\/moves$/)) {
@@ -775,14 +820,14 @@ export async function handle(method, url, body) {
       if (s.status !== "open") fail(400, "Cette épargne est terminée.");
       const amount = Number(body.amount || 0);
       if (!(amount > 0) && !String(body.note || "").trim()) fail(400, "Indiquez une somme ou écrivez un mot.");
-      db.savings_moves.push({ id: nextId("savings_moves"), saving_id: s.id, member_id: me, amount, note: (body.note || "").trim(), at: nowS() });
-      if (s.created_by !== me) notify(s.created_by, "saving", amount ? `${name(me)} a versé ${amount} € pour « ${s.title} »` : `${name(me)} a répondu à votre demande`, `#/epargne/${s.id}`);
+      move({ saving_id: s.id, member_id: me, amount, note: (body.note || "").trim() });
+      if (s.created_by !== me) notify(s.created_by, "saving", amount ? `${name(me)} dit avoir versé ${amount} € pour « ${s.title} »` : `${name(me)} a répondu à votre demande`, `#/epargne/${s.id}`);
       save(); return out(s, true);
     }
     if (R(/^\/api\/savings\/(\d+)$/)) {
       const s = get(Number(m[1]));
       if (method === "GET") return out(s, true);
-      if (s.created_by !== me) fail(403, "Seule la personne qui l'a créée peut la modifier.");
+      if (!manage(s)) fail(403, "Seuls les chefs de famille (ou la personne qui l'a créée) peuvent faire ça.");
       if (method === "DELETE") { db.savings = db.savings.filter((x) => x !== s); save(); return { ok: true }; }
       if (body.iban !== undefined && body.iban !== null) body.iban = body.iban.replace(/\s/g, "").toUpperCase();
       if (body.pay_link && !body.pay_link.startsWith("http")) body.pay_link = "https://" + body.pay_link;

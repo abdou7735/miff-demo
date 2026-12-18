@@ -805,3 +805,12 @@ button,.chatback{transition:scale .18s cubic-bezier(.2,.8,.2,1)}
 .svimp details{margin-top:6px}
 .svimp summary{cursor:pointer;color:var(--green);font-weight:600}
 .svimp ol{padding-left:20px;margin:6px 0}
+.svscope{display:block;font-size:12px;color:var(--quiet);margin-top:1px}
+.svbank{margin:10px 0}
+.svbank.on{border-left:3px solid var(--green)}
+.svbad{color:var(--red);margin:6px 0 0}
+.svbal{font-weight:600;margin-top:4px}
+.svpend{margin:8px 0;border-left:3px solid var(--warn)}
+.svmv.out b{color:var(--red)}
+.svmore{margin:16px 0 8px}
+.svmore summary{cursor:pointer;padding:6px 0}
