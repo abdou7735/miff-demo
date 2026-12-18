@@ -8,6 +8,9 @@ rmSync(out + "sw.js", { force: true }); // pas de service worker dans l'appli : 
 cpSync(new URL("../demo/js/", import.meta.url).pathname, out + "js/demo/", { recursive: true });
 cpSync(new URL("../demo/vendor/", import.meta.url).pathname, out + "vendor/", { recursive: true });
 let html = readFileSync(out + "index.html", "utf8");
+// Le cœur de Capacitor (registerPlugin) doit être copié à côté, sinon Face ID, notifications et partage ne marchent pas.
+const core = new URL("./node_modules/@capacitor/core/dist/capacitor.js", import.meta.url).pathname;
+if (existsSync(core)) cpSync(core, out + "capacitor.js");
 if (!html.includes("capacitor.js")) html = html.replace("</head>", '  <script src="capacitor.js"></script>\n</head>');
 // Mise à jour sans passer par TestFlight : au lancement, l'appli prend l'écran (js + css) le plus récent
 // sur le serveur de la famille. Sans réseau (ou en mode démo), elle utilise la copie embarquée.

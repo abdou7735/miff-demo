@@ -1,4 +1,5 @@
 // MemoDoc : démarrage et navigation.
+import "./native.js";
 import { api, ApiError, NATIVE, media, server } from "./api.js";
 import { errBox, h, icon, initials, toast } from "./ui.js";
 import * as V from "./views.js";
